@@ -6,7 +6,9 @@
   "scripts": {
     "build:web": "node scripts/build-web.js",
     "android:sync": "npm run build:web && cap sync android",
-    "build:windows": "npm run build:web && electron-builder --win nsis --publish never"
+    "build:windows": "npm run build:web && electron-builder --win nsis --publish never",
+    "build:mac": "npm run build:web && electron-builder --mac dmg zip --publish never",
+    "build:linux": "npm run build:web && electron-builder --linux AppImage deb --publish never"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",
@@ -47,6 +49,42 @@
       "allowToChangeInstallationDirectory": true,
       "createDesktopShortcut": true,
       "createStartMenuShortcut": true
+    },
+    "mac": {
+      "target": [
+        {
+          "target": "dmg",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "zip",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
+    },
+    "linux": {
+      "target": [
+        {
+          "target": "AppImage",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        },
+        {
+          "target": "deb",
+          "arch": [
+            "x64",
+            "arm64"
+          ]
+        }
+      ]
     }
   }
 }
