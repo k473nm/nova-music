@@ -84,7 +84,9 @@
             "arm64"
           ]
         }
-      ]
+      ],
+      "maintainer": "NOVA Music",
+      "category": "AudioVideo"
     }
   }
 }
