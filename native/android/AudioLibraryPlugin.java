@@ -106,14 +106,20 @@ public class AudioLibraryPlugin extends Plugin {
                         "nova-audio-" + id + "-" + fileSize + "-" + modified + "-" +
                         safeName.replaceAll("[/\\\\:*?\"<>|]", "_"));
                     if (!target.exists()) {
+                        File temporary = new File(target.getAbsolutePath() + ".part");
                         try (InputStream input = getContext().getContentResolver().openInputStream(contentUri);
-                             FileOutputStream output = new FileOutputStream(target)) {
-                            if (input != null) {
-                                byte[] buffer = new byte[64 * 1024];
-                                int read;
-                                while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
-                            }
+                             FileOutputStream output = new FileOutputStream(temporary)) {
+                            if (input == null) continue;
+                            byte[] buffer = new byte[64 * 1024];
+                            int read;
+                            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                            output.flush();
                         } catch (Exception copyError) {
+                            temporary.delete();
+                            continue;
+                        }
+                        if (!temporary.renameTo(target)) {
+                            temporary.delete();
                             continue;
                         }
                     }
