@@ -26,6 +26,11 @@ jobs:
           node-version: 20
       - name: Install dependencies
         run: npm install
+      - name: Validate JavaScript syntax
+        run: |
+          node --check desktop/main.cjs
+          node --check desktop/preload.cjs
+          node --check player/assets/player.js
       - name: Build Windows installer
         run: npm run build:windows
       - name: Upload Windows installer
