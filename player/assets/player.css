@@ -39,3 +39,27 @@ body.player-expanded{overflow:hidden}
 .row-add{font-size:0!important}
 .row-add:before{content:"＋";font-size:19px}
 @media(max-width:620px){.track-row-item{grid-template-columns:minmax(0,1fr) 43px 67px}.track-actions{gap:4px}.track-actions button{width:28px;height:28px}}
+
+/* Track lyrics */
+.expanded-track-actions{display:flex;align-items:center;gap:14px;flex:none}
+.lyrics-button,.lyrics-google,.lyrics-save,.lyrics-delete{display:inline-flex;align-items:center;justify-content:center;border-radius:7px;font:500 11px var(--font);text-decoration:none;cursor:pointer}
+.lyrics-button{padding:9px 13px;border:1px solid rgba(212,90,120,.45);background:rgba(196,57,89,.12);color:var(--accent-soft)}
+.lyrics-button:hover,.lyrics-google:hover{background:rgba(196,57,89,.2)}
+.playing-lyrics-section{width:100%;margin:24px 0 18px;padding:17px 18px;border:1px solid var(--line);border-radius:9px;background:rgba(255,255,255,.025)}
+.lyrics-section-heading{display:flex;align-items:center;justify-content:space-between}
+.lyrics-section-heading button{border:0;background:transparent;color:var(--accent-soft);font:10px var(--font);cursor:pointer}
+#playing-lyrics{max-height:240px;overflow:auto;margin:12px 0 0;white-space:pre-wrap;overflow-wrap:anywhere;text-align:center;color:var(--muted);font:12px/2.2 var(--font)}
+#playing-lyrics.has-lyrics{color:var(--text)}
+.lyrics-dialog{position:fixed;z-index:80;inset:0;display:grid;place-items:center;padding:18px;background:rgba(8,4,7,.72);backdrop-filter:blur(12px);opacity:0;visibility:hidden;transition:.2s}
+.lyrics-dialog.open{opacity:1;visibility:visible}
+.lyrics-panel{width:min(560px,100%);max-height:min(90vh,760px);overflow:auto;padding:22px;border:1px solid var(--line);border-radius:13px;background:var(--surface);box-shadow:0 25px 90px #0008}
+.lyrics-panel header{display:flex;align-items:center;justify-content:space-between;gap:15px}
+.lyrics-panel h2{margin:5px 0 2px;font-size:20px}
+.lyrics-panel header p,.lyrics-hint{margin:0;color:var(--muted);font-size:10px;line-height:1.9}
+.lyrics-google{margin:19px 0 10px;padding:10px 13px;border:1px solid rgba(212,90,120,.4);background:rgba(196,57,89,.1);color:var(--accent-soft)}
+.lyrics-panel textarea{display:block;width:100%;min-height:210px;margin-top:13px;padding:13px;border:1px solid var(--line);border-radius:8px;resize:vertical;background:var(--bg);color:var(--text);font:12px/2 var(--font)}
+.lyrics-footer{display:flex;align-items:center;justify-content:space-between;gap:12px;margin-top:14px}
+.lyrics-save{padding:11px 18px;border:1px solid #b53e5e;background:#a93655;color:#fff}
+.lyrics-delete{padding:10px 13px;border:1px solid var(--line);background:transparent;color:var(--muted)}
+body.light .playing-lyrics-section{background:#fff}
+@media(max-width:620px){.expanded-track-actions{gap:7px}.lyrics-button{padding:8px 10px;font-size:10px}.lyrics-panel{padding:17px}.playing-lyrics-section{margin:18px 0 14px}}
