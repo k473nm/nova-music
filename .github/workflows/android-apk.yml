@@ -6,6 +6,7 @@ on:
     paths:
       - "player/**"
       - "android/**"
+      - "native/**"
       - "package.json"
       - "package-lock.json"
       - "capacitor.config.ts"
