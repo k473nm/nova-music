@@ -25,3 +25,17 @@
 .expanded-volume{display:flex;align-items:center;gap:14px;color:var(--muted);font-size:10px}.expanded-volume input{width:150px}
 body.player-expanded{overflow:hidden}
 @media(max-width:620px){.import-actions{width:100%}.import-actions>*{flex:1}.expanded-header{height:65px}.expanded-content{padding:24px 0 35px}.expanded-cover{width:min( min(36vh,300px), 78vw);margin-bottom:27px}.waveform{height:95px;margin:18px 0 12px}.expanded-controls{margin:20px 0;gap:25px}.expanded-controls .main-play{width:50px;height:50px}}
+
+/* Functional controls and icon consistency */
+.main-play svg{width:17px;height:17px;display:block;fill:currentColor;margin:auto}
+.expanded-controls .main-play svg{width:21px;height:21px}
+.track-row-item{grid-template-columns:minmax(0,1fr) 75px 78px}
+.track-actions{display:flex;align-items:center;justify-content:flex-end;gap:7px}
+.track-actions button,.queue-remove{width:29px;height:29px;border:1px solid var(--line);border-radius:6px;background:transparent;color:var(--accent-soft);font-size:17px;line-height:1;cursor:pointer}
+.track-actions button:hover,.queue-remove:hover{background:rgba(196,57,89,.17);border-color:var(--accent)}
+.track-actions .row-remove{color:#b98f9d}
+.queue-row{position:relative;padding-left:52px}
+.queue-remove{position:absolute;left:12px;top:50%;transform:translateY(-50%)}
+.row-add{font-size:0!important}
+.row-add:before{content:"＋";font-size:19px}
+@media(max-width:620px){.track-row-item{grid-template-columns:minmax(0,1fr) 43px 67px}.track-actions{gap:4px}.track-actions button{width:28px;height:28px}}
