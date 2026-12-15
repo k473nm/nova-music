@@ -23,6 +23,8 @@ import com.getcapacitor.annotation.PermissionCallback;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 
 @CapacitorPlugin(
     name = "AudioLibrary",
@@ -37,6 +39,7 @@ import java.io.InputStream;
 )
 public class AudioLibraryPlugin extends Plugin {
     private ContentObserver audioObserver;
+    private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
 
     @PluginMethod
     public void startWatching(PluginCall call) {
@@ -62,6 +65,7 @@ public class AudioLibraryPlugin extends Plugin {
             getContext().getContentResolver().unregisterContentObserver(audioObserver);
             audioObserver = null;
         }
+        scanExecutor.shutdownNow();
         super.handleOnDestroy();
     }
     @PluginMethod
@@ -92,6 +96,14 @@ public class AudioLibraryPlugin extends Plugin {
     }
 
     private void scan(PluginCall call) {
+        try {
+            scanExecutor.execute(() -> performScan(call));
+        } catch (Exception error) {
+            call.reject("شروع اسکن کتابخانهٔ صوتی ممکن نشد.", error);
+        }
+    }
+
+    private void performScan(PluginCall call) {
         JSArray result = new JSArray();
         // Query the shared-files index rather than only the Audio collection.
         // This also finds audio stored in Downloads and app-created media folders
@@ -168,9 +180,9 @@ public class AudioLibraryPlugin extends Plugin {
             }
             JSObject response = new JSObject();
             response.put("tracks", result);
-            call.resolve(response);
+            getActivity().runOnUiThread(() -> call.resolve(response));
         } catch (Exception error) {
-            call.reject("خواندن کتابخانهٔ صوتی گوشی ناموفق بود.", error);
+            getActivity().runOnUiThread(() -> call.reject("خواندن کتابخانهٔ صوتی گوشی ناموفق بود.", error));
         }
     }
 }
