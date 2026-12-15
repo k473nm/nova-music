@@ -63,3 +63,18 @@ body.player-expanded{overflow:hidden}
 .lyrics-delete{padding:10px 13px;border:1px solid var(--line);background:transparent;color:var(--muted)}
 body.light .playing-lyrics-section{background:#fff}
 @media(max-width:620px){.expanded-track-actions{gap:7px}.lyrics-button{padding:8px 10px;font-size:10px}.lyrics-panel{padding:17px}.playing-lyrics-section{margin:18px 0 14px}}
+
+
+/* Clear, consistent playback icons */
+.controls button,.expanded-controls button{display:inline-flex;align-items:center;justify-content:center}
+.controls button:not(.main-play) svg,.expanded-controls button:not(.main-play) svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.controls button.sub-control svg{width:19px;height:19px}
+.controls button:hover svg,.expanded-controls button:hover svg{color:var(--accent-soft)}
+.controls button.active svg,.expanded-controls button.active svg{color:var(--accent-soft)}
+.controls .main-play svg,.expanded-controls .main-play svg{fill:currentColor;stroke:none}
+.expanded-controls{gap:clamp(24px,6vw,46px)}
+.expanded-controls button:not(.main-play){width:30px;height:42px}
+@media(max-width:620px){
+  .expanded-controls{gap:clamp(22px,7vw,34px)}
+  .expanded-controls button:not(.main-play){width:28px}
+}
