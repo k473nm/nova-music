@@ -140,7 +140,8 @@ ipcMain.handle("nova:scan-library", () => scanSavedFolders());
 
 ipcMain.handle("nova:choose-folder", async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: "Choose a music folder",
+    title: "Choose your music folders",
+    defaultPath: app.getPath("music"),
     properties: ["openDirectory", "createDirectory", "multiSelections"]
   });
 
