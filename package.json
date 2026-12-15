@@ -2,10 +2,11 @@
   "name": "nova-music-player",
   "version": "1.0.0",
   "private": true,
-  "description": "NOVA offline music player for Android and web",
+  "description": "NOVA offline music player for Android, Windows and web",
   "scripts": {
     "build:web": "node scripts/build-web.js",
-    "android:sync": "npm run build:web && cap sync android"
+    "android:sync": "npm run build:web && cap sync android",
+    "build:windows": "npm run build:web && electron-builder --win nsis"
   },
   "dependencies": {
     "@capacitor/android": "^6.2.1",
@@ -13,6 +14,38 @@
   },
   "devDependencies": {
     "@capacitor/cli": "^6.2.1",
-    "typescript": "^5.7.3"
+    "typescript": "^5.7.3",
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "main": "desktop/main.cjs",
+  "build": {
+    "appId": "com.nova.music",
+    "productName": "NOVA Music",
+    "directories": {
+      "output": "release"
+    },
+    "files": [
+      "desktop/**/*",
+      "www/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": [
+        {
+          "target": "nsis",
+          "arch": [
+            "x64"
+          ]
+        }
+      ]
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "createDesktopShortcut": true,
+      "createStartMenuShortcut": true
+    }
   }
 }
