@@ -5,6 +5,9 @@ import android.net.Uri;
 import android.content.ContentUris;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
+import android.database.ContentObserver;
+import android.os.Handler;
+import android.os.Looper;
 import android.os.Build;
 import android.provider.MediaStore;
 
@@ -33,6 +36,34 @@ import java.io.InputStream;
     }
 )
 public class AudioLibraryPlugin extends Plugin {
+    private ContentObserver audioObserver;
+
+    @PluginMethod
+    public void startWatching(PluginCall call) {
+        if (audioObserver == null) {
+            audioObserver = new ContentObserver(new Handler(Looper.getMainLooper())) {
+                @Override
+                public void onChange(boolean selfChange, Uri uri) {
+                    JSObject payload = new JSObject();
+                    payload.put("changed", true);
+                    notifyListeners("audioLibraryChanged", payload);
+                }
+            };
+            getContext().getContentResolver().registerContentObserver(
+                MediaStore.Files.getContentUri("external"), true, audioObserver
+            );
+        }
+        call.resolve();
+    }
+
+    @Override
+    protected void handleOnDestroy() {
+        if (audioObserver != null) {
+            getContext().getContentResolver().unregisterContentObserver(audioObserver);
+            audioObserver = null;
+        }
+        super.handleOnDestroy();
+    }
     @PluginMethod
     public void listAudio(PluginCall call) {
         if (Build.VERSION.SDK_INT >= 33) {
