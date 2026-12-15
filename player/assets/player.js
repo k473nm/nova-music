@@ -17,6 +17,8 @@ let analyser;
 let sourceNode;
 let animationFrame;
 let folderHandle=null;
+let androidScanPromise=null;
+let androidChangeTimer=null;
 let favorites=new Set();
 const $=id=>document.getElementById(id);
 const faNumber=value=>new Intl.NumberFormat("fa-IR").format(value);
@@ -110,6 +112,8 @@ async function chooseDesktopMusicFolder(){
 
 async function importAndroidLibrary(){
   if(!window.NOVA_ANDROID_LIBRARY?.supported())return;
+  if(androidScanPromise)return androidScanPromise;
+  androidScanPromise=(async()=>{
   try{
     const result=await window.NOVA_ANDROID_LIBRARY.scan();
     const files=[];
@@ -127,6 +131,22 @@ async function importAndroidLibrary(){
     else if(!tracks.length)notify("فایل صوتی‌ای در حافظهٔ قابل‌دسترسی گوشی پیدا نشد.");
   }catch(error){
     notify(error?.message||"دسترسی به کتابخانهٔ صوتی انجام نشد.");
+  } finally {
+    androidScanPromise=null;
+  }
+  })();
+  return androidScanPromise;
+}
+
+async function watchAndroidLibrary(){
+  if(!window.NOVA_ANDROID_LIBRARY?.supported()||!window.NOVA_ANDROID_LIBRARY.watch)return;
+  try{
+    await window.NOVA_ANDROID_LIBRARY.watch(()=>{
+      clearTimeout(androidChangeTimer);
+      androidChangeTimer=setTimeout(()=>importAndroidLibrary(),1200);
+    });
+  }catch(error){
+    // Resume scanning remains available if the media observer cannot start.
   }
 }
 
@@ -178,6 +198,7 @@ if(localStorage.getItem("nova-theme")==="light")document.body.classList.add("lig
 if("serviceWorker"in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 loadLibrary().then(async()=>{
   updatePlaybackButtons();
+  await watchAndroidLibrary();
   await importAndroidLibrary();
   if(window.NOVA_DESKTOP?.supported){
     const library=await window.NOVA_DESKTOP.scan();
