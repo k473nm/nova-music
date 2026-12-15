@@ -24,7 +24,7 @@ const formatTime=value=>{if(!Number.isFinite(value))return "۰:۰۰";const m=Mat
 function notify(message){const el=$("toast");el.textContent=message;el.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>el.classList.remove("show"),2600);}
 function openDatabase(){return new Promise((resolve,reject)=>{const request=indexedDB.open(dbName,1);request.onupgradeneeded=()=>{const database=request.result;if(!database.objectStoreNames.contains("tracks"))database.createObjectStore("tracks",{keyPath:"id"});if(!database.objectStoreNames.contains("settings"))database.createObjectStore("settings",{keyPath:"key"});};request.onsuccess=()=>resolve(request.result);request.onerror=()=>reject(request.error);});}
 function storeRecord(store,mode,operation){return new Promise((resolve,reject)=>{const tx=db.transaction(store,mode);let result;let request;try{request=operation(tx.objectStore(store));}catch(error){reject(error);return;}if(request){request.onsuccess=()=>{result=request.result;};request.onerror=()=>reject(request.error);}tx.oncomplete=()=>resolve(result);tx.onerror=()=>reject(tx.error||new Error("IndexedDB transaction failed"));tx.onabort=()=>reject(tx.error||new Error("IndexedDB transaction aborted"));});}
-async function saveTrack(track){await storeRecord("tracks","readwrite",store=>store.put({id:track.id,name:track.name,fileName:track.fileName,blob:track.blob,duration:track.duration}));}
+async function saveTrack(track){await storeRecord("tracks","readwrite",store=>store.put({id:track.id,name:track.name,fileName:track.fileName,blob:track.blob,duration:track.duration,lyrics:track.lyrics||""}));}
 async function loadLibrary(){try{db=await openDatabase();db.onversionchange=()=>{db.close();notify("پایگاه داده در تب دیگری به‌روزرسانی شد؛ صفحه را دوباره بارگذاری کن.");};const records=await storeRecord("tracks","readonly",store=>store.getAll());tracks=records.map(record=>({...record,fileName:record.fileName||record.name,url:URL.createObjectURL(record.blob)}));const settings=await storeRecord("settings","readonly",store=>store.getAll());const favoriteSetting=settings.find(item=>item.key==="favorites");favorites=new Set(favoriteSetting?.value||[]);const queueSetting=settings.find(item=>item.key==="queue");queue=Array.isArray(queueSetting?.value)?queueSetting.value.filter(id=>tracks.some(track=>track.id===id)):tracks.map(track=>track.id);render();const saved=await storeRecord("settings","readonly",store=>store.get("music-folder"));if(saved?.handle){folderHandle=saved.handle;const permission=await folderHandle.queryPermission({mode:"read"});if(permission==="granted")await syncMusicFolder();}}catch(error){notify("ذخیره‌سازی دائمی در این مرورگر در دسترس نیست.");}}
 function trackName(name){return name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim();}
 async function addFiles(files,autoPlay=true){const candidates=[...files].filter(file=>file.type.startsWith("audio/")||/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(file.name));if(!candidates.length){notify("فایل صوتی معتبری انتخاب نشد.");return;}let added=0;for(const file of candidates){if(tracks.some(track=>track.fileName===file.name&&track.blob.size===file.size))continue;const track={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),name:trackName(file.name),fileName:file.webkitRelativePath||file.name,blob:file,duration:0,url:URL.createObjectURL(file)};tracks.push(track);const probe=new Audio();probe.preload="metadata";probe.src=track.url;probe.addEventListener("loadedmetadata",async()=>{track.duration=probe.duration;await saveTrack(track).catch(()=>{});render();},{once:true});await saveTrack(track);added++;}for(const track of tracks){if(!queue.includes(track.id))queue.push(track.id);}await saveSettings();render();if(autoPlay&&currentIndex<0&&tracks.length)playTrack(0);notify(added?faNumber(added)+" آهنگ به کتابخانه اضافه شد.":"این فایل‌ها قبلاً در کتابخانه هستند.");}
@@ -35,7 +35,39 @@ function addToQueue(id){if(!queue.includes(id)){queue.push(id);saveSettings();re
 async function removeTrack(id){const index=tracks.findIndex(track=>track.id===id);if(index<0)return;const wasCurrent=tracks[index].id===tracks[currentIndex]?.id;await storeRecord("tracks","readwrite",store=>store.delete(id));if(wasCurrent){audio.pause();audio.removeAttribute("src");audio.load();currentIndex=-1;$("now-title").textContent="هنوز چیزی پخش نمی‌شود";$("now-artist").textContent="یک آهنگ از کتابخانه انتخاب کن";}tracks.splice(index,1);queue=queue.filter(item=>item!==id);favorites.delete(id);if(currentIndex>index)currentIndex--;await saveSettings();render();updatePlaybackButtons();notify("آهنگ از کتابخانه حذف شد.");}
 function renderList(container,list){container.innerHTML="";list.forEach(track=>{const row=document.createElement("div");row.className="track-row-item"+(tracks[currentIndex]?.id===track.id?" playing":"");row.innerHTML='<div class="track-info"><div class="track-cover">♫</div><div class="track-text"><b></b><small></small></div></div><span class="track-duration"></span><div class="track-actions"><button class="row-add" type="button" aria-label="افزودن به صف" title="افزودن به صف">＋</button><button class="row-remove" type="button" aria-label="حذف از کتابخانه" title="حذف از کتابخانه">×</button></div>';row.querySelector(".track-text b").textContent=track.name;row.querySelector(".track-text small").textContent=track.fileName;row.querySelector(".track-duration").textContent=formatTime(track.duration);row.addEventListener("click",event=>{if(event.target.closest("button"))return;let index=queue.indexOf(track.id);if(index<0){queue.push(track.id);saveSettings();}playTrack(tracks.findIndex(item=>item.id===track.id));openNowPlaying();});row.querySelector(".row-add").addEventListener("click",()=>addToQueue(track.id));row.querySelector(".row-remove").addEventListener("click",()=>removeTrack(track.id));container.append(row);});}
 function render(){const term=searchInput.value.trim().toLocaleLowerCase();const filtered=tracks.filter(track=>track.name.toLocaleLowerCase().includes(term));renderList(trackList,filtered);renderList(libraryList,filtered);$("track-count").textContent=faNumber(tracks.length)+" آهنگ";$("library-count").textContent=faNumber(filtered.length)+" آهنگ";$("empty-state").hidden=tracks.length>0;$("track-table-wrap").hidden=tracks.length===0;$("library-empty").hidden=filtered.length>0;$("queue-list").innerHTML="";const queued=queue.map(id=>tracks.find(track=>track.id===id)).filter(Boolean);queued.forEach(track=>{const row=document.createElement("div");row.className="queue-row";row.innerHTML='<div class="track-cover">♫</div><div><b></b><small></small></div><span></span>';row.querySelector("b").textContent=track.name;row.querySelector("small").textContent=track.fileName;row.querySelector("span").textContent=formatTime(track.duration);const remove=document.createElement("button");remove.className="queue-remove";remove.type="button";remove.textContent="×";remove.setAttribute("aria-label","حذف از صف");remove.addEventListener("click",event=>{event.stopPropagation();queue=queue.filter(id=>id!==track.id);saveSettings();render();});row.append(remove);row.addEventListener("click",()=>{playTrack(tracks.findIndex(item=>item.id===track.id));openNowPlaying();});$("queue-list").append(row);});$("queue-empty").hidden=queued.length>0;}
-function playTrack(index){if(index<0||index>=tracks.length)return;currentIndex=index;const selectedId=tracks[index].id;if(!queue.includes(selectedId)){queue.push(selectedId);saveSettings();}const track=tracks[index];audio.src=track.url;audio.play().then(()=>{$("play-button").textContent="Ⅱ";$("expanded-play").textContent="Ⅱ";}).catch(()=>{ $("play-button").textContent="▶";$("expanded-play").textContent="▶";notify("برای شروع پخش، دوباره دکمهٔ پخش را بزن.");});$("now-title").textContent=track.name;$("now-artist").textContent=track.fileName;$("expanded-title").textContent=track.name;$("expanded-artist").textContent=track.fileName;const favorite=favorites.has(track.id);["favorite-button","expanded-favorite"].forEach(id=>{$(id).classList.toggle("active",favorite);$(id).textContent=favorite?"♥":"♡";});render();setupVisualizer();}
+function playTrack(index){if(index<0||index>=tracks.length)return;currentIndex=index;const selectedId=tracks[index].id;if(!queue.includes(selectedId)){queue.push(selectedId);saveSettings();}const track=tracks[index];audio.src=track.url;audio.play().then(()=>{$("play-button").textContent="Ⅱ";$("expanded-play").textContent="Ⅱ";}).catch(()=>{ $("play-button").textContent="▶";$("expanded-play").textContent="▶";notify("برای شروع پخش، دوباره دکمهٔ پخش را بزن.");});$("now-title").textContent=track.name;$("now-artist").textContent=track.fileName;$("expanded-title").textContent=track.name;$("expanded-artist").textContent=track.fileName;renderLyrics();const favorite=favorites.has(track.id);["favorite-button","expanded-favorite"].forEach(id=>{$(id).classList.toggle("active",favorite);$(id).textContent=favorite?"♥":"♡";});render();setupVisualizer();}
+function openLyrics(){
+  const track=tracks[currentIndex];
+  if(!track){notify("ابتدا یک آهنگ پخش کن.");return;}
+  $("lyrics-track-name").textContent=track.name;
+  $("lyrics-editor").value=track.lyrics||"";
+  $("lyrics-google").href="https://www.google.com/search?q="+encodeURIComponent("متن آهنگ "+track.name);
+  $("lyrics-dialog").classList.add("open");
+  $("lyrics-dialog").setAttribute("aria-hidden","false");
+  $("lyrics-editor").focus();
+}
+function closeLyrics(){
+  $("lyrics-dialog").classList.remove("open");
+  $("lyrics-dialog").setAttribute("aria-hidden","true");
+}
+async function saveLyrics(){
+  const track=tracks[currentIndex];
+  if(!track)return;
+  track.lyrics=$("lyrics-editor").value.trim();
+  try{
+    await saveTrack(track);
+    renderLyrics();
+    closeLyrics();
+    notify(track.lyrics?"متن ترانه برای این آهنگ ذخیره شد.":"متن ترانه حذف شد.");
+  }catch(error){notify("ذخیرهٔ متن ترانه انجام نشد.");}
+}
+function renderLyrics(){
+  const track=tracks[currentIndex];
+  const panel=$("playing-lyrics");
+  if(!panel)return;
+  panel.textContent=track?.lyrics||"برای این آهنگ هنوز متنی ذخیره نشده است.";
+  panel.classList.toggle("has-lyrics",Boolean(track?.lyrics));
+}
 function nextTrack(){if(!queue.length)return;const currentId=tracks[currentIndex]?.id;const position=queue.indexOf(currentId);let nextId;if(shuffle&&queue.length>1){const choices=queue.filter(id=>id!==currentId);nextId=choices[Math.floor(Math.random()*choices.length)];}else if(position<queue.length-1)nextId=queue[position+1];else if(repeat)nextId=queue[0];else{audio.pause();return;}const index=tracks.findIndex(track=>track.id===nextId);if(index>=0)playTrack(index);}
 function previousTrack(){if(audio.currentTime>3){audio.currentTime=0;return;}const position=queue.indexOf(tracks[currentIndex]?.id);const id=queue[Math.max(0,position-1)];const index=tracks.findIndex(track=>track.id===id);if(index>=0)playTrack(index);}
 
@@ -132,10 +164,16 @@ document.querySelectorAll(".nav-item").forEach(button=>button.addEventListener("
 $("clear-queue").addEventListener("click",()=>{queue=[];saveSettings();render();notify("صف پخش پاک شد.");});
 $("mobile-menu").addEventListener("click",()=>$("sidebar").classList.toggle("open"));
 $("theme-toggle").addEventListener("click",()=>{document.body.classList.toggle("light");localStorage.setItem("nova-theme",document.body.classList.contains("light")?"light":"dark");});
+$("lyrics-open").addEventListener("click",openLyrics);
+$("lyrics-open-inline").addEventListener("click",openLyrics);
+$("lyrics-close").addEventListener("click",closeLyrics);
+$("lyrics-save").addEventListener("click",saveLyrics);
+$("lyrics-delete").addEventListener("click",()=>{$("lyrics-editor").value="";saveLyrics();});
+$("lyrics-dialog").addEventListener("click",event=>{if(event.target===$("lyrics-dialog"))closeLyrics();});
 $("open-now-playing").addEventListener("click",openNowPlaying);$("mini-cover").addEventListener("click",openNowPlaying);
 $("close-now-playing").addEventListener("click",closeNowPlaying);
 $("expanded-queue").addEventListener("click",()=>{closeNowPlaying();document.querySelector('[data-view="queue"]').click();});
-document.addEventListener("keydown",event=>{if(event.key==="Escape")closeNowPlaying();});
+document.addEventListener("keydown",event=>{if(event.key==="Escape"){closeLyrics();closeNowPlaying();}});
 if(localStorage.getItem("nova-theme")==="light")document.body.classList.add("light");
 if("serviceWorker"in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 loadLibrary().then(async()=>{
