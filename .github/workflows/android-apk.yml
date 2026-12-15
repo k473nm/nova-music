@@ -1,0 +1,55 @@
+name: Build NOVA Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - "player/**"
+      - "android/**"
+      - "package.json"
+      - "package-lock.json"
+      - "capacitor.config.ts"
+      - "scripts/**"
+      - ".github/workflows/android-apk.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Set up Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - name: Install dependencies
+        run: npm install
+      - name: Prepare web assets
+        run: npm run build:web
+      - name: Add Android platform
+        run: npx cap add android
+      - name: Add audio permission and native MediaStore plugin
+        run: |
+          mkdir -p android/app/src/main/java/com/nova/music
+          cp native/android/AudioLibraryPlugin.java android/app/src/main/java/com/nova/music/AudioLibraryPlugin.java
+          cp native/android/MainActivity.java android/app/src/main/java/com/nova/music/MainActivity.java
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' android/app/src/main/AndroidManifest.xml
+      - name: Sync Capacitor
+        run: npx cap sync android
+      - name: Build debug APK
+        working-directory: android
+        run: ./gradlew assembleDebug
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: nova-music-android-debug
+          path: android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
