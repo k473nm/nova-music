@@ -41,8 +41,9 @@
 
       <section class="welcome-row">
         <div><p class="eyebrow"><i></i> PERSONAL MUSIC PLAYER</p><h1>موسیقی، <em>به روایت تو.</em></h1><p class="welcome-sub">کتابخانه‌ات را بساز؛ انتخاب با توست.</p></div>
-        <label class="add-music" for="file-input"><span>＋</span> افزودن موسیقی</label>
+        <div class="import-actions"><label class="add-music" for="file-input"><span>＋</span> افزودن موسیقی</label><button class="folder-button" id="folder-button" type="button">افزودن پوشهٔ موسیقی</button></div>
         <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple hidden>
+        <input id="folder-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" webkitdirectory multiple hidden>
       </section>
 
       <section class="view active" id="view-home">
@@ -78,7 +79,7 @@
   <footer class="player-bar">
     <div class="now-playing">
       <div class="mini-cover" id="mini-cover">♫</div>
-      <div class="now-meta"><b id="now-title">هنوز چیزی پخش نمی‌شود</b><span id="now-artist">یک آهنگ از کتابخانه انتخاب کن</span></div>
+      <button class="now-meta now-open" id="open-now-playing" type="button"><b id="now-title">هنوز چیزی پخش نمی‌شود</b><span id="now-artist">یک آهنگ از کتابخانه انتخاب کن</span></button>
       <button class="heart-button" id="favorite-button" aria-label="افزودن به علاقه‌مندی‌ها">♡</button>
     </div>
     <div class="playback">
@@ -89,11 +90,15 @@
         <button id="next-button" aria-label="آهنگ بعدی">›|</button>
         <button id="repeat-button" class="sub-control" aria-label="تکرار">↻</button>
       </div>
-      <div class="timeline"><span id="current-time">۰:۰۰</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="موقعیت پخش"><span id="duration">۰:۰۰</span></div>
+      <div class="timeline" dir="ltr"><span id="current-time">۰:۰۰</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="موقعیت پخش"><span id="duration">۰:۰۰</span></div>
     </div>
     <div class="volume-area"><span>♫</span><input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="میزان صدا"></div>
   </footer>
 
+  <section class="now-playing-screen" id="now-playing-screen" aria-hidden="true">
+    <header class="expanded-header"><button id="close-now-playing" class="icon-button" aria-label="بازگشت">⌄</button><span>در حال پخش از کتابخانهٔ تو</span><button id="expanded-queue" class="icon-button" aria-label="صف پخش">≡</button></header>
+    <div class="expanded-content"><div class="expanded-cover" id="expanded-cover">♫</div><div class="expanded-track"><div><span class="overline">NOW PLAYING</span><h2 id="expanded-title">هنوز آهنگی انتخاب نشده</h2><p id="expanded-artist">NOVA MUSIC PLAYER</p></div><button id="expanded-favorite" class="heart-button" aria-label="علاقه‌مندی">♡</button></div><canvas id="waveform" class="waveform" height="120" aria-label="نمایشگر زندهٔ فرکانس‌های صدا"></canvas><div class="expanded-timeline timeline" dir="ltr"><span id="expanded-current-time">۰:۰۰</span><input id="expanded-seek" type="range" min="0" max="1000" value="0" aria-label="موقعیت پخش"><span id="expanded-duration">۰:۰۰</span></div><div class="expanded-controls"><button id="expanded-shuffle" aria-label="پخش تصادفی">⤨</button><button id="expanded-previous" aria-label="قبلی">|‹</button><button id="expanded-play" class="main-play" aria-label="پخش">▶</button><button id="expanded-next" aria-label="بعدی">›|</button><button id="expanded-repeat" aria-label="تکرار">↻</button></div><div class="expanded-volume"><span>صدا</span><input id="expanded-volume" type="range" min="0" max="1" step="0.01" value="0.8"></div></div>
+  </section>
   <audio id="audio" preload="metadata"></audio>
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <script src="assets/player.js" defer></script>
