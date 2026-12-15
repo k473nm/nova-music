@@ -1,14 +1,14 @@
 package com.nova.music;
 
 import android.Manifest;
-import android.net.Uri;
 import android.content.ContentUris;
 import android.content.pm.PackageManager;
-import android.database.Cursor;
 import android.database.ContentObserver;
+import android.database.Cursor;
+import android.net.Uri;
+import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
-import android.os.Build;
 import android.provider.MediaStore;
 
 import com.getcapacitor.JSArray;
@@ -29,17 +29,13 @@ import java.util.concurrent.Executors;
 @CapacitorPlugin(
     name = "AudioLibrary",
     permissions = {
-        @Permission(alias = "audio", strings = {
-            Manifest.permission.READ_MEDIA_AUDIO
-        }),
-        @Permission(alias = "legacyAudio", strings = {
-            Manifest.permission.READ_EXTERNAL_STORAGE
-        })
+        @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
+        @Permission(alias = "legacyAudio", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
     }
 )
 public class AudioLibraryPlugin extends Plugin {
     private ContentObserver audioObserver;
-    private final ExecutorService scanExecutor = Executors.newSingleThreadExecutor();
+    private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
 
     @PluginMethod
     public void startWatching(PluginCall call) {
@@ -65,49 +61,55 @@ public class AudioLibraryPlugin extends Plugin {
             getContext().getContentResolver().unregisterContentObserver(audioObserver);
             audioObserver = null;
         }
-        scanExecutor.shutdownNow();
+        ioExecutor.shutdownNow();
         super.handleOnDestroy();
     }
+
     @PluginMethod
     public void listAudio(PluginCall call) {
-        if (Build.VERSION.SDK_INT >= 33) {
-            if (getContext().checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                requestPermissionForAlias("audio", call, "audioPermissionCallback");
-                return;
-            }
-        } else if (getContext().checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissionForAlias("legacyAudio", call, "audioPermissionCallback");
+        if (!hasAudioPermission()) {
+            requestPermissionForAlias(Build.VERSION.SDK_INT >= 33 ? "audio" : "legacyAudio",
+                call, "audioPermissionCallback");
             return;
         }
-        scan(call);
+        ioExecutor.execute(() -> queryAudio(call));
     }
 
     @PermissionCallback
     private void audioPermissionCallback(PluginCall call) {
-        if (Build.VERSION.SDK_INT >= 33 && getContext().checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+        if (!hasAudioPermission()) {
             call.reject("برای نمایش موسیقی‌ها باید اجازهٔ دسترسی به فایل‌های صوتی را بدهی.");
             return;
         }
-        if (Build.VERSION.SDK_INT < 33 && getContext().checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            call.reject("اجازهٔ دسترسی به فایل‌های صوتی داده نشد.");
+        ioExecutor.execute(() -> queryAudio(call));
+    }
+
+    @PluginMethod
+    public void copyAudio(PluginCall call) {
+        if (!hasAudioPermission()) {
+            call.reject("اجازهٔ دسترسی به فایل‌های صوتی داده نشده است.");
             return;
         }
-        scan(call);
-    }
-
-    private void scan(PluginCall call) {
-        try {
-            scanExecutor.execute(() -> performScan(call));
-        } catch (Exception error) {
-            call.reject("شروع اسکن کتابخانهٔ صوتی ممکن نشد.", error);
+        String id = call.getString("id");
+        if (id == null || id.trim().isEmpty()) {
+            call.reject("شناسهٔ فایل صوتی معتبر نیست.");
+            return;
         }
+        ioExecutor.execute(() -> copyAudioFile(call, id));
     }
 
-    private void performScan(PluginCall call) {
-        JSArray result = new JSArray();
-        // Query the shared-files index rather than only the Audio collection.
-        // This also finds audio stored in Downloads and app-created media folders
-        // when Android has indexed those files in MediaStore.
+    private boolean hasAudioPermission() {
+        if (Build.VERSION.SDK_INT >= 33) {
+            return getContext().checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO)
+                == PackageManager.PERMISSION_GRANTED;
+        }
+        return getContext().checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE)
+            == PackageManager.PERMISSION_GRANTED;
+    }
+
+    private void queryAudio(PluginCall call) {
+        JSArray tracks = new JSArray();
+        Uri collection = MediaStore.Files.getContentUri("external");
         String[] projection = {
             MediaStore.Files.FileColumns._ID,
             MediaStore.Files.FileColumns.DISPLAY_NAME,
@@ -120,17 +122,15 @@ public class AudioLibraryPlugin extends Plugin {
             MediaStore.Files.FileColumns.DATE_MODIFIED
         };
         String selection = MediaStore.Files.FileColumns.MEDIA_TYPE + " = ?";
-        String[] selectionArgs = {
-            String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO)
-        };
-        String sort = MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC";
-        Uri collection = MediaStore.Files.getContentUri("external");
+        String[] args = { String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO) };
+
         try (Cursor cursor = getContext().getContentResolver().query(
-            collection, projection, selection, selectionArgs, sort
+            collection, projection, selection, args,
+            MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC"
         )) {
             if (cursor != null) {
-                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
-                int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DISPLAY_NAME);
+                int idCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns._ID);
+                int nameCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DISPLAY_NAME);
                 int titleCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.TITLE);
                 int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
                 int albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM);
@@ -138,51 +138,93 @@ public class AudioLibraryPlugin extends Plugin {
                 int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE);
                 int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE);
                 int modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED);
+
                 while (cursor.moveToNext()) {
-                    long id = cursor.getLong(idCol);
-                    Uri contentUri = ContentUris.withAppendedId(collection, id);
-                    String name = cursor.getString(nameCol);
-                    String safeName = name == null ? ("audio-" + id) : name;
-                    long fileSize = cursor.getLong(sizeCol);
-                    long modified = cursor.getLong(modifiedCol);
-                    File target = new File(getContext().getCacheDir(),
-                        "nova-audio-" + id + "-" + fileSize + "-" + modified + "-" +
-                        safeName.replaceAll("[/\\\\:*?\"<>|]", "_"));
-                    if (!target.exists()) {
-                        File temporary = new File(target.getAbsolutePath() + ".part");
-                        try (InputStream input = getContext().getContentResolver().openInputStream(contentUri);
-                             FileOutputStream output = new FileOutputStream(temporary)) {
-                            if (input == null) continue;
-                            byte[] buffer = new byte[64 * 1024];
-                            int read;
-                            while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
-                            output.flush();
-                        } catch (Exception copyError) {
-                            temporary.delete();
-                            continue;
-                        }
-                        if (!temporary.renameTo(target)) {
-                            temporary.delete();
-                            continue;
-                        }
-                    }
                     JSObject item = new JSObject();
-                    item.put("id", String.valueOf(id));
-                    item.put("name", safeName);
+                    item.put("id", cursor.getString(idCol));
+                    item.put("name", cursor.getString(nameCol));
                     item.put("title", cursor.getString(titleCol));
                     item.put("artist", cursor.getString(artistCol));
                     item.put("album", cursor.getString(albumCol));
                     item.put("duration", cursor.getLong(durationCol));
                     item.put("mimeType", cursor.getString(mimeCol));
-                    item.put("path", target.getAbsolutePath());
-                    result.put(item);
+                    item.put("size", cursor.getLong(sizeCol));
+                    item.put("modified", cursor.getLong(modifiedCol));
+                    tracks.put(item);
                 }
             }
             JSObject response = new JSObject();
-            response.put("tracks", result);
-            getActivity().runOnUiThread(() -> call.resolve(response));
+            response.put("tracks", tracks);
+            resolveOnMainThread(call, response);
         } catch (Exception error) {
-            getActivity().runOnUiThread(() -> call.reject("خواندن کتابخانهٔ صوتی گوشی ناموفق بود.", error));
+            rejectOnMainThread(call, "خواندن فهرست موسیقی‌های گوشی ناموفق بود.", error);
         }
+    }
+
+    private void copyAudioFile(PluginCall call, String id) {
+        Uri collection = MediaStore.Files.getContentUri("external");
+        String[] projection = {
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.DATE_MODIFIED
+        };
+        String selection = MediaStore.Files.FileColumns._ID + " = ? AND "
+            + MediaStore.Files.FileColumns.MEDIA_TYPE + " = ?";
+        String[] args = { id, String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO) };
+
+        try (Cursor cursor = getContext().getContentResolver().query(
+            collection, projection, selection, args, null
+        )) {
+            if (cursor == null || !cursor.moveToFirst()) {
+                rejectOnMainThread(call, "فایل صوتی دیگر در دسترس نیست.", null);
+                return;
+            }
+
+            long mediaId = cursor.getLong(0);
+            String name = cursor.getString(1);
+            long size = cursor.getLong(2);
+            long modified = cursor.getLong(3);
+            String safeName = name == null ? "audio-" + mediaId : name;
+            File target = new File(getContext().getCacheDir(),
+                "nova-audio-" + mediaId + "-" + size + "-" + modified + "-"
+                    + safeName.replaceAll("[/\\\\:*?\"<>|]", "_"));
+
+            if (!target.exists()) {
+                Uri contentUri = ContentUris.withAppendedId(collection, mediaId);
+                File temporary = new File(target.getAbsolutePath() + ".part");
+                try (InputStream input = getContext().getContentResolver().openInputStream(contentUri);
+                     FileOutputStream output = new FileOutputStream(temporary)) {
+                    if (input == null) throw new IllegalStateException("Audio stream unavailable");
+                    byte[] buffer = new byte[64 * 1024];
+                    int read;
+                    while ((read = input.read(buffer)) != -1) output.write(buffer, 0, read);
+                    output.flush();
+                }
+                if (!temporary.renameTo(target)) {
+                    temporary.delete();
+                    throw new IllegalStateException("Unable to finalize cached audio");
+                }
+            }
+
+            JSObject result = new JSObject();
+            result.put("id", id);
+            result.put("name", safeName);
+            result.put("path", target.getAbsolutePath());
+            resolveOnMainThread(call, result);
+        } catch (Exception error) {
+            rejectOnMainThread(call, "کپی فایل صوتی ناموفق بود.", error);
+        }
+    }
+
+    private void resolveOnMainThread(PluginCall call, JSObject value) {
+        getActivity().runOnUiThread(() -> call.resolve(value));
+    }
+
+    private void rejectOnMainThread(PluginCall call, String message, Exception error) {
+        getActivity().runOnUiThread(() -> {
+            if (error == null) call.reject(message);
+            else call.reject(message, error);
+        });
     }
 }
