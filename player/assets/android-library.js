@@ -11,11 +11,16 @@ const AudioLibrary = registerPlugin('AudioLibrary');
     return { native: true, tracks: response.tracks || [] };
   }
 
+  async function copy(id) {
+    if (!supported()) throw new Error('Android audio access is unavailable.');
+    return AudioLibrary.copyAudio({ id: String(id) });
+  }
+
   async function watch(onChange) {
     if (!supported()) return null;
     await AudioLibrary.startWatching();
     return AudioLibrary.addListener('audioLibraryChanged', onChange);
   }
 
-  window.NOVA_ANDROID_LIBRARY = { supported, scan, watch };
+  window.NOVA_ANDROID_LIBRARY = { supported, scan, copy, watch };
 })();
