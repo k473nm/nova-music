@@ -1,4 +1,4 @@
-const CACHE="nova-player-v5";
+const CACHE="nova-player-v6";
 const ASSETS=["./","./index.html","./assets/player.css","./assets/player.js","./assets/supabase-config.js","./assets/supabase-client.js","./assets/nova-icon.svg","./manifest.webmanifest"];
 self.addEventListener("install",event=>event.waitUntil(caches.open(CACHE).then(cache=>cache.addAll(ASSETS)).then(()=>self.skipWaiting())));
 self.addEventListener("activate",event=>event.waitUntil(caches.keys().then(keys=>Promise.all(keys.filter(key=>key!==CACHE).map(key=>caches.delete(key)))).then(()=>self.clients.claim())));
