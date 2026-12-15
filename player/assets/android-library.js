@@ -12,5 +12,11 @@ const AudioLibrary = registerPlugin('AudioLibrary');
     return { native: true, tracks: response.tracks || [] };
   }
 
-  window.NOVA_ANDROID_LIBRARY = { supported, scan };
+  async function watch(onChange) {
+    if (!supported()) return null;
+    await AudioLibrary.startWatching();
+    return AudioLibrary.addListener('audioLibraryChanged', onChange);
+  }
+
+  window.NOVA_ANDROID_LIBRARY = { supported, scan, watch };
 })();
