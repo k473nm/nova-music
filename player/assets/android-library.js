@@ -1,10 +1,9 @@
-import { registerPlugin } from '@capacitor/core';
+import { Capacitor, registerPlugin } from '@capacitor/core';
 
 const AudioLibrary = registerPlugin('AudioLibrary');
 
 (() => {
-  const supported = () =>
-    Boolean(window.Capacitor?.isNativePlatform?.());
+  const supported = () => Capacitor.getPlatform() === 'android';
 
   async function scan() {
     if (!supported()) return { native: false, tracks: [] };
