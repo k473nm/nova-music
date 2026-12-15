@@ -83,10 +83,13 @@ async function importDesktopLibrary(){
         const response=await fetch(item.url);
         if(!response.ok)continue;
         const blob=await response.blob();
-        files.push(new File([blob],item.name,{
-          type:item.mimeType||blob.type||"application/octet-stream",
-          lastModified:item.modified||Date.now()
-        }));
+        const file = new File([blob], item.name, {
+          type: item.mimeType || blob.type || "application/octet-stream",
+          lastModified: item.modified || Date.now()
+        });
+        Object.defineProperty(file, "novaSourceId", { value: String(item.id) });
+        Object.defineProperty(file, "novaRelativePath", { value: item.relativePath || item.name });
+        files.push(file);
       }catch(error){
         // Keep scanning if one local file is unavailable.
       }
@@ -103,7 +106,7 @@ async function chooseDesktopMusicFolder(){
     const result=await window.NOVA_DESKTOP.chooseFolder();
     if(!result.canceled){
       await importDesktopLibrary();
-      notify("پوشهٔ موسیقی به NOVA اضافه شد.");
+      notify("پوشه‌ها اسکن شدند و موسیقی‌های تازه اضافه شدند.");
     }
   }catch(error){
     notify("انتخاب پوشهٔ موسیقی انجام نشد.");
@@ -163,6 +166,7 @@ fileInput.addEventListener("change",()=>{addFiles(fileInput.files);fileInput.val
 folderInput.addEventListener("change",()=>{addFiles(folderInput.files);folderInput.value="";});
 $("folder-button").addEventListener("click",()=>{
   if(window.NOVA_DESKTOP?.supported)chooseDesktopMusicFolder();
+  else if(window.NOVA_ANDROID_LIBRARY?.supported())importAndroidLibrary();
   else if(folderHandle)syncMusicFolder();
   else chooseMusicFolder();
 });
@@ -202,8 +206,7 @@ loadLibrary().then(async()=>{
   await importAndroidLibrary();
   if(window.NOVA_DESKTOP?.supported){
     const library=await window.NOVA_DESKTOP.scan();
-    if(!library.folders?.length)await chooseDesktopMusicFolder();
-    else await importDesktopLibrary();
+    if(library.folders?.length)await importDesktopLibrary();
   }
 });
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){
