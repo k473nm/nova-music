@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="fa" dir="rtl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#120b10">
+  <meta name="description" content="NOVA Music Player — موسیقی، به روایت تو.">
+  <title>NOVA Player — موسیقی، به روایت تو</title>
+  <link rel="icon" href="assets/nova-icon.svg" type="image/svg+xml">
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Vazirmatn:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="assets/player.css">
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="../" aria-label="NOVA"><img src="assets/nova-icon.svg" alt=""><span>NOVA</span></a>
+      <div class="side-label">فضای موسیقی تو</div>
+      <nav class="side-nav" aria-label="بخش‌ها">
+        <button class="nav-item active" data-view="home"><span>⌂</span> خانه</button>
+        <button class="nav-item" data-view="library"><span>♫</span> کتابخانه</button>
+        <button class="nav-item" data-view="queue"><span>≡</span> صف پخش</button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="side-note">YOUR SOUND<br>YOUR STORY.</div>
+        <a href="../">وب‌سایت NOVA ↗</a>
+      </div>
+    </aside>
+
+    <main class="main-content">
+      <header class="topbar">
+        <button class="mobile-menu" id="mobile-menu" aria-label="باز کردن منو">☰</button>
+        <div class="breadcrumbs"><span>NOVA</span><i>/</i><b id="view-title">خانه</b></div>
+        <div class="top-actions">
+          <label class="search-box"><span>⌕</span><input id="search" type="search" placeholder="جست‌وجو در موسیقی..." autocomplete="off"></label>
+          <button class="icon-button" id="theme-toggle" aria-label="تغییر پوسته">☼</button>
+        </div>
+      </header>
+
+      <section class="welcome-row">
+        <div><p class="eyebrow"><i></i> PERSONAL MUSIC PLAYER</p><h1>موسیقی، <em>به روایت تو.</em></h1><p class="welcome-sub">کتابخانه‌ات را بساز؛ انتخاب با توست.</p></div>
+        <label class="add-music" for="file-input"><span>＋</span> افزودن موسیقی</label>
+        <input id="file-input" type="file" accept="audio/*,.mp3,.m4a,.wav,.ogg,.flac,.aac" multiple hidden>
+      </section>
+
+      <section class="view active" id="view-home">
+        <div class="section-heading"><div><span class="overline">YOUR COLLECTION</span><h2>کتابخانهٔ تو</h2></div><span class="count" id="track-count">۰ آهنگ</span></div>
+        <div class="empty-state" id="empty-state">
+          <div class="empty-art"><span>♫</span><i></i><b></b></div>
+          <h3>هنوز آهنگی اینجا نیست</h3>
+          <p>فایل‌های موسیقی خودت را اضافه کن تا کتابخانهٔ NOVA شکل بگیرد.</p>
+          <label class="outline-button" for="file-input">انتخاب فایل‌های موسیقی</label>
+          <small>فایل‌ها فقط در همین مرورگر پخش می‌شوند و به سرور ارسال نمی‌شوند.</small>
+        </div>
+        <div class="track-table-wrap" id="track-table-wrap" hidden>
+          <div class="table-head"><span>عنوان</span><span>مدت</span><span>افزودن</span></div>
+          <div id="track-list" class="track-list"></div>
+        </div>
+        <div class="quick-note"><span>✦</span><div><b>کتابخانهٔ شخصی تو</b><p>برای شروع، فایل‌های صوتی دستگاهت را اضافه کن. پشتیبانی از همگام‌سازی و ذخیره‌سازی دائمی در مراحل بعدی توسعه بررسی می‌شود.</p></div></div>
+      </section>
+
+      <section class="view" id="view-library">
+        <div class="section-heading"><div><span class="overline">ALL YOUR TRACKS</span><h2>کتابخانه</h2></div><span class="count" id="library-count">۰ آهنگ</span></div>
+        <div class="track-table-wrap"><div class="table-head"><span>عنوان</span><span>مدت</span><span>افزودن</span></div><div id="library-list" class="track-list"></div></div>
+        <div class="library-empty" id="library-empty">برای دیدن آهنگ‌ها، فایل موسیقی اضافه کن.</div>
+      </section>
+
+      <section class="view" id="view-queue">
+        <div class="section-heading"><div><span class="overline">UP NEXT</span><h2>صف پخش</h2></div><button class="text-button" id="clear-queue">پاک‌کردن صف</button></div>
+        <div id="queue-list" class="queue-list"></div>
+        <div class="library-empty" id="queue-empty">صف پخش خالی است؛ یک آهنگ انتخاب کن.</div>
+      </section>
+    </main>
+  </div>
+
+  <footer class="player-bar">
+    <div class="now-playing">
+      <div class="mini-cover" id="mini-cover">♫</div>
+      <div class="now-meta"><b id="now-title">هنوز چیزی پخش نمی‌شود</b><span id="now-artist">یک آهنگ از کتابخانه انتخاب کن</span></div>
+      <button class="heart-button" id="favorite-button" aria-label="افزودن به علاقه‌مندی‌ها">♡</button>
+    </div>
+    <div class="playback">
+      <div class="controls">
+        <button id="shuffle-button" class="sub-control" aria-label="پخش تصادفی">⤨</button>
+        <button id="previous-button" aria-label="آهنگ قبلی">|‹</button>
+        <button id="play-button" class="main-play" aria-label="پخش">▶</button>
+        <button id="next-button" aria-label="آهنگ بعدی">›|</button>
+        <button id="repeat-button" class="sub-control" aria-label="تکرار">↻</button>
+      </div>
+      <div class="timeline"><span id="current-time">۰:۰۰</span><input id="seek" type="range" min="0" max="1000" value="0" aria-label="موقعیت پخش"><span id="duration">۰:۰۰</span></div>
+    </div>
+    <div class="volume-area"><span>♫</span><input id="volume" type="range" min="0" max="1" step="0.01" value="0.8" aria-label="میزان صدا"></div>
+  </footer>
+
+  <audio id="audio" preload="metadata"></audio>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <script src="assets/player.js" defer></script>
+</body>
+</html>
