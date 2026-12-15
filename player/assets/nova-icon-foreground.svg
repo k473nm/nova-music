@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="ruby" x1="10" y1="8" x2="42" y2="54" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#F0A7B8"/>
+      <stop offset=".48" stop-color="#C83D62"/>
+      <stop offset="1" stop-color="#851B3B"/>
+    </linearGradient>
+    <linearGradient id="gold" x1="37" y1="12" x2="53" y2="46" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#FFE5A0"/>
+      <stop offset="1" stop-color="#D49A3A"/>
+    </linearGradient>
+  </defs>
+  <path d="M12.5 48V17.5c0-2.6 3.3-3.6 4.8-1.5L39 43V17c0-2.5 3.7-2.5 3.7 0v31c0 2.5-3.2 3.6-4.8 1.5L16.2 22V48c0 2.5-3.7 2.5-3.7 0Z" fill="url(#ruby)"/>
+  <path d="M48.5 12.5v24.2a5.8 5.8 0 1 1-3.5-5.3V18.1l8.3-2.2v-4.3l-4.8.9Z" fill="url(#gold)"/>
+  <path d="M48.5 12.5 53.3 11.6v4.3l-8.3 2.2" stroke="#FFE5A0" stroke-width="1.1" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
