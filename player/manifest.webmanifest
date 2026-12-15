@@ -1,0 +1,1 @@
+{"name":"NOVA Music Player","short_name":"NOVA","description":"موسیقی، به روایت تو.","lang":"fa","dir":"rtl","start_url":"./","scope":"./","display":"standalone","background_color":"#120b10","theme_color":"#120b10","icons":[{"src":"assets/nova-icon.svg","sizes":"any","type":"image/svg+xml","purpose":"any maskable"}]}
