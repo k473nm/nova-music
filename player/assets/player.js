@@ -119,40 +119,56 @@ function isAndroidRuntime(){
 
 async function importAndroidLibrary(){
   if(!isAndroidRuntime())return;
-  if(!window.NOVA_ANDROID_LIBRARY?.supported()){
-    notify("اتصال کتابخانهٔ اندروید بارگذاری نشده است؛ برنامه را به‌روزرسانی و دوباره باز کن.");
+  if(!window.NOVA_ANDROID_LIBRARY?.supported()||!window.NOVA_ANDROID_LIBRARY.copy){
+    notify("اتصال کتابخانهٔ اندروید کامل نیست؛ نسخهٔ جدید برنامه را نصب کن.");
     return;
   }
   if(androidScanPromise)return androidScanPromise;
   androidScanPromise=(async()=>{
     try{
-      notify("در حال بررسی کتابخانهٔ موسیقی گوشی…");
+      notify("در حال فهرست‌کردن موسیقی‌های گوشی…");
       const result=await window.NOVA_ANDROID_LIBRARY.scan();
       const items=result.tracks||[];
       let batch=[];
       let imported=0;
+      let processed=0;
       for(const item of items){
+        const sourceId=String(item.id);
+        if(tracks.some(track=>track.sourceId===sourceId)){
+          processed++;
+          continue;
+        }
         try{
-          const localUrl=window.Capacitor.convertFileSrc(item.path);
+          const cached=await window.NOVA_ANDROID_LIBRARY.copy(sourceId);
+          const localUrl=window.Capacitor.convertFileSrc(cached.path);
           const response=await fetch(localUrl);
-          if(!response.ok)continue;
+          if(!response.ok)throw new Error("خواندن فایل صوتی انجام نشد.");
           const blob=await response.blob();
-          const type=item.mimeType||blob.type||"audio/mpeg";
-          const file=new File([blob],item.name,{type,lastModified:Date.now()});
-          Object.defineProperty(file,"novaSourceId",{value:String(item.id)});
+          const file=new File([blob],cached.name||item.name||("audio-"+sourceId),{
+            type:item.mimeType||blob.type||"audio/mpeg",
+            lastModified:(Number(item.modified)||Date.now()/1000)*1000
+          });
+          Object.defineProperty(file,"novaSourceId",{value:sourceId});
           batch.push(file);
           if(batch.length>=3){
-            const count=tracks.length;
+            const before=tracks.length;
             await addFiles(batch,false);
-            imported+=Math.max(0,tracks.length-count);
+            imported+=Math.max(0,tracks.length-before);
             batch=[];
           }
-        }catch(error){/* Continue past an unreadable item. */}
+        }catch(error){
+          // Continue importing the remaining files if one item is unavailable.
+        }
+        processed++;
+        if(processed%10===0){
+          notify("در حال افزودن موسیقی‌ها… "+faNumber(processed)+" از "+faNumber(items.length));
+          await new Promise(resolve=>setTimeout(resolve,0));
+        }
       }
       if(batch.length){
-        const count=tracks.length;
+        const before=tracks.length;
         await addFiles(batch,false);
-        imported+=Math.max(0,tracks.length-count);
+        imported+=Math.max(0,tracks.length-before);
       }
       if(items.length===0)notify("در کتابخانهٔ صوتی گوشی فایلی پیدا نشد.");
       else notify(imported?faNumber(imported)+" آهنگ تازه وارد کتابخانه شد.":"همهٔ آهنگ‌های گوشی از قبل در کتابخانه هستند.");
