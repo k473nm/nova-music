@@ -42,14 +42,14 @@ jobs:
           mkdir -p android/app/src/main/java/com/nova/music
           cp native/android/AudioLibraryPlugin.java android/app/src/main/java/com/nova/music/AudioLibraryPlugin.java
           cp native/android/MainActivity.java android/app/src/main/java/com/nova/music/MainActivity.java
-          sed -i '/<application/i\\    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' android/app/src/main/AndroidManifest.xml
       - name: Sync Capacitor
         run: npx cap sync android
-      - name: Apply NOVA launcher icon after Capacitor sync
+      - name: Apply NOVA launcher and adaptive icons
         run: |
           sudo apt-get update
           sudo apt-get install -y librsvg2-bin
-          find android/app/src/main/res -type f \\( -name 'ic_launcher.png' -o -name 'ic_launcher_round.png' -o -name 'ic_launcher_foreground.png' \\) | while read -r icon; do
+          find android/app/src/main/res -type f -name 'ic_launcher*.png' -print0 | while IFS= read -r -d '' icon; do
             case "$icon" in
               *-mdpi/*) size=48 ;;
               *-hdpi/*) size=72 ;;
@@ -58,7 +58,14 @@ jobs:
               *-xxxhdpi/*) size=192 ;;
               *) continue ;;
             esac
-            rsvg-convert -w "$size" -h "$size" player/assets/nova-icon.svg > "$icon"
+            case "$icon" in
+              *ic_launcher_foreground.png)
+                rsvg-convert -w "$size" -h "$size" player/assets/nova-icon-foreground.svg > "$icon"
+                ;;
+              *)
+                rsvg-convert -w "$size" -h "$size" player/assets/nova-icon.svg > "$icon"
+                ;;
+            esac
           done
       - name: Build debug APK
         working-directory: android
