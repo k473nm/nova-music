@@ -2,10 +2,8 @@ package com.nova.music;
 
 import android.Manifest;
 import android.content.ContentUris;
-import android.content.ContentValues;
 import android.content.pm.PackageManager;
 import android.database.Cursor;
-import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
 
@@ -70,7 +68,7 @@ public class AudioLibraryPlugin extends Plugin {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Audio.Media.MIME_TYPE
         };
-        String selection = MediaStore.Audio.Media.IS_MUSIC + " != 0";
+        String selection = null;
         String sort = MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC";
         try (Cursor cursor = getContext().getContentResolver().query(
             MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection, null, sort
@@ -88,7 +86,7 @@ public class AudioLibraryPlugin extends Plugin {
                     Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
                     String name = cursor.getString(nameCol);
                     String safeName = name == null ? ("audio-" + id) : name;
-                    File target = new File(getContext().getCacheDir(), "nova-audio-" + id + "-" + safeName.replaceAll("[^a-zA-Z0-9._-]", "_"));
+                    File target = new File(getContext().getCacheDir(), "nova-audio-" + id + "-" + safeName.replaceAll("[/\\\\:*?\"<>|]", "_"));
                     if (!target.exists()) {
                         try (InputStream input = getContext().getContentResolver().openInputStream(contentUri);
                              FileOutputStream output = new FileOutputStream(target)) {
