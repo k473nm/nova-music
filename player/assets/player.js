@@ -189,9 +189,19 @@ async function syncMusicFolder(){if(!folderHandle)return;try{let permission=awai
 fileInput.addEventListener("change",()=>{addFiles(fileInput.files);fileInput.value="";});
 folderInput.addEventListener("change",()=>{addFiles(folderInput.files);folderInput.value="";});
 $("folder-button").addEventListener("click",()=>{
-  if(window.NOVA_DESKTOP?.supported)chooseDesktopMusicFolder();
-  else if(window.NOVA_ANDROID_LIBRARY?.supported())importAndroidLibrary();
-  else if(folderHandle)syncMusicFolder();
+  if(window.NOVA_DESKTOP?.supported){
+    chooseDesktopMusicFolder();
+    return;
+  }
+  if(isAndroidRuntime()){
+    importAndroidLibrary();
+    return;
+  }
+  if(/Android/i.test(navigator.userAgent)){
+    notify("برای اسکن خودکار همهٔ آهنگ‌ها باید نسخهٔ APK اندروید NOVA را نصب کنی؛ نسخهٔ وب اجازهٔ اسکن کامل حافظه را ندارد.");
+    return;
+  }
+  if(folderHandle)syncMusicFolder();
   else chooseMusicFolder();
 });
 $("play-button").addEventListener("click",togglePlay);$("expanded-play").addEventListener("click",togglePlay);
