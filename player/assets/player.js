@@ -141,7 +141,7 @@ async function importAndroidLibrary(){
           const file=new File([blob],item.name,{type,lastModified:Date.now()});
           Object.defineProperty(file,"novaSourceId",{value:String(item.id)});
           batch.push(file);
-          if(batch.length>=20){
+          if(batch.length>=3){
             const count=tracks.length;
             await addFiles(batch,false);
             imported+=Math.max(0,tracks.length-count);
