@@ -62,19 +62,28 @@ public class AudioLibraryPlugin extends Plugin {
 
     private void scan(PluginCall call) {
         JSArray result = new JSArray();
+        // Query the shared-files index rather than only the Audio collection.
+        // This also finds audio stored in Downloads and app-created media folders
+        // when Android has indexed those files in MediaStore.
         String[] projection = {
-            MediaStore.Audio.Media._ID,
-            MediaStore.Audio.Media.DISPLAY_NAME,
+            MediaStore.Files.FileColumns._ID,
+            MediaStore.Files.FileColumns.DISPLAY_NAME,
             MediaStore.Audio.Media.TITLE,
             MediaStore.Audio.Media.ARTIST,
             MediaStore.Audio.Media.ALBUM,
             MediaStore.Audio.Media.DURATION,
-            MediaStore.Audio.Media.MIME_TYPE
+            MediaStore.Files.FileColumns.MIME_TYPE,
+            MediaStore.Files.FileColumns.SIZE,
+            MediaStore.Files.FileColumns.DATE_MODIFIED
         };
-        String selection = null;
+        String selection = MediaStore.Files.FileColumns.MEDIA_TYPE + " = ?";
+        String[] selectionArgs = {
+            String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO)
+        };
         String sort = MediaStore.Audio.Media.TITLE + " COLLATE NOCASE ASC";
+        Uri collection = MediaStore.Files.getContentUri("external");
         try (Cursor cursor = getContext().getContentResolver().query(
-            MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, projection, selection, null, sort
+            collection, projection, selection, selectionArgs, sort
         )) {
             if (cursor != null) {
                 int idCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media._ID);
@@ -83,13 +92,19 @@ public class AudioLibraryPlugin extends Plugin {
                 int artistCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ARTIST);
                 int albumCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.ALBUM);
                 int durationCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.DURATION);
-                int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Audio.Media.MIME_TYPE);
+                int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE);
+                int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE);
+                int modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED);
                 while (cursor.moveToNext()) {
                     long id = cursor.getLong(idCol);
-                    Uri contentUri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, id);
+                    Uri contentUri = ContentUris.withAppendedId(collection, id);
                     String name = cursor.getString(nameCol);
                     String safeName = name == null ? ("audio-" + id) : name;
-                    File target = new File(getContext().getCacheDir(), "nova-audio-" + id + "-" + safeName.replaceAll("[/\\\\:*?\"<>|]", "_"));
+                    long fileSize = cursor.getLong(sizeCol);
+                    long modified = cursor.getLong(modifiedCol);
+                    File target = new File(getContext().getCacheDir(),
+                        "nova-audio-" + id + "-" + fileSize + "-" + modified + "-" +
+                        safeName.replaceAll("[/\\\\:*?\"<>|]", "_"));
                     if (!target.exists()) {
                         try (InputStream input = getContext().getContentResolver().openInputStream(contentUri);
                              FileOutputStream output = new FileOutputStream(target)) {
