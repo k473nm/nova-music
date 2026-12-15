@@ -39,6 +39,43 @@ function playTrack(index){if(index<0||index>=tracks.length)return;currentIndex=i
 function nextTrack(){if(!queue.length)return;const currentId=tracks[currentIndex]?.id;const position=queue.indexOf(currentId);let nextId;if(shuffle&&queue.length>1){const choices=queue.filter(id=>id!==currentId);nextId=choices[Math.floor(Math.random()*choices.length)];}else if(position<queue.length-1)nextId=queue[position+1];else if(repeat)nextId=queue[0];else{audio.pause();return;}const index=tracks.findIndex(track=>track.id===nextId);if(index>=0)playTrack(index);}
 function previousTrack(){if(audio.currentTime>3){audio.currentTime=0;return;}const position=queue.indexOf(tracks[currentIndex]?.id);const id=queue[Math.max(0,position-1)];const index=tracks.findIndex(track=>track.id===id);if(index>=0)playTrack(index);}
 
+async function importDesktopLibrary(){
+  if(!window.NOVA_DESKTOP?.supported)return;
+  try{
+    const result=await window.NOVA_DESKTOP.scan();
+    const files=[];
+    for(const item of result.tracks||[]){
+      try{
+        const response=await fetch(item.url);
+        if(!response.ok)continue;
+        const blob=await response.blob();
+        files.push(new File([blob],item.name,{
+          type:item.mimeType||blob.type||"application/octet-stream",
+          lastModified:item.modified||Date.now()
+        }));
+      }catch(error){
+        // Keep scanning if one local file is unavailable.
+      }
+    }
+    if(files.length)await addFiles(files,false);
+    else if(!tracks.length&&result.folders?.length)notify("در پوشه‌های انتخاب‌شده فایل صوتی پشتیبانی‌شده‌ای پیدا نشد.");
+  }catch(error){
+    notify("خواندن پوشه‌های موسیقی ویندوز انجام نشد.");
+  }
+}
+
+async function chooseDesktopMusicFolder(){
+  try{
+    const result=await window.NOVA_DESKTOP.chooseFolder();
+    if(!result.canceled){
+      await importDesktopLibrary();
+      notify("پوشهٔ موسیقی به NOVA اضافه شد.");
+    }
+  }catch(error){
+    notify("انتخاب پوشهٔ موسیقی انجام نشد.");
+  }
+}
+
 async function importAndroidLibrary(){
   if(!window.NOVA_ANDROID_LIBRARY?.supported())return;
   try{
@@ -72,7 +109,11 @@ async function chooseMusicFolder(){if(!("showDirectoryPicker"in window)){folderI
 async function syncMusicFolder(){if(!folderHandle)return;try{let permission=await folderHandle.queryPermission({mode:"read"});if(permission!=="granted")permission=await folderHandle.requestPermission({mode:"read"});if(permission!=="granted"){notify("برای همگام‌سازی پوشه باید دوباره اجازه بدهی.");return;}const files=[];for await(const entry of folderHandle.values()){if(entry.kind==="file"&&/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(entry.name))files.push(await entry.getFile());}await addFiles(files);}catch(error){notify("خواندن پوشهٔ موسیقی ممکن نشد.");}}
 fileInput.addEventListener("change",()=>{addFiles(fileInput.files);fileInput.value="";});
 folderInput.addEventListener("change",()=>{addFiles(folderInput.files);folderInput.value="";});
-$("folder-button").addEventListener("click",()=>folderHandle?syncMusicFolder():chooseMusicFolder());
+$("folder-button").addEventListener("click",()=>{
+  if(window.NOVA_DESKTOP?.supported)chooseDesktopMusicFolder();
+  else if(folderHandle)syncMusicFolder();
+  else chooseMusicFolder();
+});
 $("play-button").addEventListener("click",togglePlay);$("expanded-play").addEventListener("click",togglePlay);
 $("next-button").addEventListener("click",nextTrack);$("expanded-next").addEventListener("click",nextTrack);
 $("previous-button").addEventListener("click",previousTrack);$("expanded-previous").addEventListener("click",previousTrack);
@@ -97,5 +138,16 @@ $("expanded-queue").addEventListener("click",()=>{closeNowPlaying();document.que
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeNowPlaying();});
 if(localStorage.getItem("nova-theme")==="light")document.body.classList.add("light");
 if("serviceWorker"in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
-loadLibrary().then(async()=>{updatePlaybackButtons();await importAndroidLibrary();});
-document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")importAndroidLibrary();});
+loadLibrary().then(async()=>{
+  updatePlaybackButtons();
+  await importAndroidLibrary();
+  if(window.NOVA_DESKTOP?.supported){
+    const library=await window.NOVA_DESKTOP.scan();
+    if(!library.folders?.length)await chooseDesktopMusicFolder();
+    else await importDesktopLibrary();
+  }
+});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){
+    importAndroidLibrary();
+    importDesktopLibrary();
+  }});
