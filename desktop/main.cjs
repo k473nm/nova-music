@@ -3,7 +3,7 @@ const fs = require("node:fs/promises");
 const { createReadStream } = require("node:fs");
 const { Readable } = require("node:stream");
 const path = require("node:path");
-const { randomUUID } = require("node:crypto");
+const { createHash } = require("node:crypto");
 
 protocol.registerSchemesAsPrivileged([
   {
@@ -90,6 +90,7 @@ async function collectAudioFiles(root) {
         found.push({
           path: fullPath,
           name: entry.name,
+          relativePath: path.basename(root) + "/" + path.relative(root, fullPath),
           size: stat.size,
           modified: stat.mtimeMs
         });
@@ -112,13 +113,18 @@ async function scanSavedFolders() {
 
   trackPaths.clear();
 
-  const tracks = files.map(file => {
-    const id = randomUUID();
+  const uniqueFiles = [...new Map(files.map(file => [file.path, file])).values()];
+  const tracks = uniqueFiles.map(file => {
+    const id = createHash("sha256")
+      .update(`${file.path}:${file.size}:${file.modified}`)
+      .digest("hex")
+      .slice(0, 32);
     trackPaths.set(id, file.path);
 
     return {
       id,
       name: file.name,
+      relativePath: file.relativePath,
       size: file.size,
       modified: file.modified,
       mimeType: MIME_TYPES[path.extname(file.name).toLowerCase()] || "application/octet-stream",
@@ -135,7 +141,7 @@ ipcMain.handle("nova:scan-library", () => scanSavedFolders());
 ipcMain.handle("nova:choose-folder", async () => {
   const result = await dialog.showOpenDialog(mainWindow, {
     title: "Choose a music folder",
-    properties: ["openDirectory", "createDirectory"]
+    properties: ["openDirectory", "createDirectory", "multiSelections"]
   });
 
   if (result.canceled || !result.filePaths.length) {
@@ -143,7 +149,7 @@ ipcMain.handle("nova:choose-folder", async () => {
   }
 
   const folders = await getSavedFolders();
-  folders.push(result.filePaths[0]);
+  folders.push(...result.filePaths);
   await saveFolders(folders);
   return { canceled: false, ...await scanSavedFolders() };
 });
