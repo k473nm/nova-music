@@ -1,10 +1,14 @@
+import { registerPlugin } from '@capacitor/core';
+
+const AudioLibrary = registerPlugin('AudioLibrary');
+
 (() => {
-  const supported = () => window.Capacitor?.isNativePlatform?.() &&
-    window.Capacitor?.Plugins?.AudioLibrary;
+  const supported = () =>
+    Boolean(window.Capacitor?.isNativePlatform?.());
 
   async function scan() {
     if (!supported()) return { native: false, tracks: [] };
-    const response = await window.Capacitor.Plugins.AudioLibrary.listAudio();
+    const response = await AudioLibrary.listAudio();
     return { native: true, tracks: response.tracks || [] };
   }
 
