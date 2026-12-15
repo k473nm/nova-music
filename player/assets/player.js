@@ -26,7 +26,7 @@ function storeRecord(store,mode,operation){return new Promise((resolve,reject)=>
 async function saveTrack(track){await storeRecord("tracks","readwrite",store=>store.put({id:track.id,name:track.name,fileName:track.fileName,blob:track.blob,duration:track.duration}));}
 async function loadLibrary(){try{db=await openDatabase();db.onversionchange=()=>{db.close();notify("پایگاه داده در تب دیگری به‌روزرسانی شد؛ صفحه را دوباره بارگذاری کن.");};const records=await storeRecord("tracks","readonly",store=>store.getAll());tracks=records.map(record=>({...record,fileName:record.fileName||record.name,url:URL.createObjectURL(record.blob)}));const settings=await storeRecord("settings","readonly",store=>store.getAll());const favoriteSetting=settings.find(item=>item.key==="favorites");favorites=new Set(favoriteSetting?.value||[]);const queueSetting=settings.find(item=>item.key==="queue");queue=Array.isArray(queueSetting?.value)?queueSetting.value.filter(id=>tracks.some(track=>track.id===id)):tracks.map(track=>track.id);render();const saved=await storeRecord("settings","readonly",store=>store.get("music-folder"));if(saved?.handle){folderHandle=saved.handle;const permission=await folderHandle.queryPermission({mode:"read"});if(permission==="granted")await syncMusicFolder();}}catch(error){notify("ذخیره‌سازی دائمی در این مرورگر در دسترس نیست.");}}
 function trackName(name){return name.replace(/\.[^.]+$/,"").replace(/[_-]+/g," ").trim();}
-async function addFiles(files){const candidates=[...files].filter(file=>file.type.startsWith("audio/")||/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(file.name));if(!candidates.length){notify("فایل صوتی معتبری انتخاب نشد.");return;}let added=0;for(const file of candidates){if(tracks.some(track=>track.fileName===file.name&&track.blob.size===file.size))continue;const track={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),name:trackName(file.name),fileName:file.webkitRelativePath||file.name,blob:file,duration:0,url:URL.createObjectURL(file)};tracks.push(track);const probe=new Audio();probe.preload="metadata";probe.src=track.url;probe.addEventListener("loadedmetadata",async()=>{track.duration=probe.duration;await saveTrack(track).catch(()=>{});render();},{once:true});await saveTrack(track);added++;}for(const track of tracks){if(!queue.includes(track.id))queue.push(track.id);}await saveSettings();render();if(currentIndex<0&&tracks.length)playTrack(0);notify(added?faNumber(added)+" آهنگ به کتابخانه اضافه شد.":"این فایل‌ها قبلاً در کتابخانه هستند.");}
+async function addFiles(files,autoPlay=true){const candidates=[...files].filter(file=>file.type.startsWith("audio/")||/\.(mp3|m4a|wav|ogg|flac|aac)$/i.test(file.name));if(!candidates.length){notify("فایل صوتی معتبری انتخاب نشد.");return;}let added=0;for(const file of candidates){if(tracks.some(track=>track.fileName===file.name&&track.blob.size===file.size))continue;const track={id:crypto.randomUUID?crypto.randomUUID():String(Date.now()+Math.random()),name:trackName(file.name),fileName:file.webkitRelativePath||file.name,blob:file,duration:0,url:URL.createObjectURL(file)};tracks.push(track);const probe=new Audio();probe.preload="metadata";probe.src=track.url;probe.addEventListener("loadedmetadata",async()=>{track.duration=probe.duration;await saveTrack(track).catch(()=>{});render();},{once:true});await saveTrack(track);added++;}for(const track of tracks){if(!queue.includes(track.id))queue.push(track.id);}await saveSettings();render();if(autoPlay&&currentIndex<0&&tracks.length)playTrack(0);notify(added?faNumber(added)+" آهنگ به کتابخانه اضافه شد.":"این فایل‌ها قبلاً در کتابخانه هستند.");}
 function playIcon(paused){return paused?'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5.5v13l10-6.5z"/></svg>':'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.5 5h4v14h-4zM13.5 5h4v14h-4z"/></svg>';}
 function updatePlaybackButtons(){const paused=audio.paused;["play-button","expanded-play"].forEach(id=>{const button=$(id);button.innerHTML=playIcon(paused);button.setAttribute("aria-label",paused?"پخش":"مکث");});}
 async function saveSettings(){if(!db)return;await storeRecord("settings","readwrite",store=>{store.put({key:"favorites",value:[...favorites]});store.put({key:"queue",value:queue});});}
@@ -37,6 +37,29 @@ function render(){const term=searchInput.value.trim().toLocaleLowerCase();const 
 function playTrack(index){if(index<0||index>=tracks.length)return;currentIndex=index;const selectedId=tracks[index].id;if(!queue.includes(selectedId)){queue.push(selectedId);saveSettings();}const track=tracks[index];audio.src=track.url;audio.play().then(()=>{$("play-button").textContent="Ⅱ";$("expanded-play").textContent="Ⅱ";}).catch(()=>{ $("play-button").textContent="▶";$("expanded-play").textContent="▶";notify("برای شروع پخش، دوباره دکمهٔ پخش را بزن.");});$("now-title").textContent=track.name;$("now-artist").textContent=track.fileName;$("expanded-title").textContent=track.name;$("expanded-artist").textContent=track.fileName;const favorite=favorites.has(track.id);["favorite-button","expanded-favorite"].forEach(id=>{$(id).classList.toggle("active",favorite);$(id).textContent=favorite?"♥":"♡";});render();setupVisualizer();}
 function nextTrack(){if(!queue.length)return;const currentId=tracks[currentIndex]?.id;const position=queue.indexOf(currentId);let nextId;if(shuffle&&queue.length>1){const choices=queue.filter(id=>id!==currentId);nextId=choices[Math.floor(Math.random()*choices.length)];}else if(position<queue.length-1)nextId=queue[position+1];else if(repeat)nextId=queue[0];else{audio.pause();return;}const index=tracks.findIndex(track=>track.id===nextId);if(index>=0)playTrack(index);}
 function previousTrack(){if(audio.currentTime>3){audio.currentTime=0;return;}const position=queue.indexOf(tracks[currentIndex]?.id);const id=queue[Math.max(0,position-1)];const index=tracks.findIndex(track=>track.id===id);if(index>=0)playTrack(index);}
+
+async function importAndroidLibrary(){
+  if(!window.NOVA_ANDROID_LIBRARY?.supported())return;
+  try{
+    const result=await window.NOVA_ANDROID_LIBRARY.scan();
+    const files=[];
+    for(const item of result.tracks){
+      try{
+        const localUrl=window.Capacitor.convertFileSrc(item.path);
+        const response=await fetch(localUrl);
+        if(!response.ok)continue;
+        const blob=await response.blob();
+        const type=item.mimeType||blob.type||"audio/mpeg";
+        files.push(new File([blob],item.name,{type,lastModified:Date.now()}));
+      }catch(error){/* Ignore a single unreadable item and continue scanning. */}
+    }
+    if(files.length)await addFiles(files,false);
+    else if(!tracks.length)notify("فایل صوتی‌ای در حافظهٔ قابل‌دسترسی گوشی پیدا نشد.");
+  }catch(error){
+    notify(error?.message||"دسترسی به کتابخانهٔ صوتی انجام نشد.");
+  }
+}
+
 function openNowPlaying(){if(currentIndex<0){notify("ابتدا یک آهنگ انتخاب کن.");return;}$("now-playing-screen").classList.add("open");$("now-playing-screen").setAttribute("aria-hidden","false");document.body.classList.add("player-expanded");setupVisualizer();}
 function closeNowPlaying(){$("now-playing-screen").classList.remove("open");$("now-playing-screen").setAttribute("aria-hidden","true");document.body.classList.remove("player-expanded");}
 function togglePlay(){if(!audio.src){if(tracks.length)playTrack(0);else notify("ابتدا فایل موسیقی اضافه کن.");return;}if(audio.paused)audio.play().catch(()=>{});else audio.pause();}
@@ -73,4 +96,5 @@ $("expanded-queue").addEventListener("click",()=>{closeNowPlaying();document.que
 document.addEventListener("keydown",event=>{if(event.key==="Escape")closeNowPlaying();});
 if(localStorage.getItem("nova-theme")==="light")document.body.classList.add("light");
 if("serviceWorker"in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
-loadLibrary().then(updatePlaybackButtons);
+loadLibrary().then(async()=>{updatePlaybackButtons();await importAndroidLibrary();});
+document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible")importAndroidLibrary();});
