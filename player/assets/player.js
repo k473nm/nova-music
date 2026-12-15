@@ -113,30 +113,54 @@ async function chooseDesktopMusicFolder(){
   }
 }
 
+function isAndroidRuntime(){
+  return window.Capacitor?.getPlatform?.()==="android";
+}
+
 async function importAndroidLibrary(){
-  if(!window.NOVA_ANDROID_LIBRARY?.supported())return;
+  if(!isAndroidRuntime())return;
+  if(!window.NOVA_ANDROID_LIBRARY?.supported()){
+    notify("اتصال کتابخانهٔ اندروید بارگذاری نشده است؛ برنامه را به‌روزرسانی و دوباره باز کن.");
+    return;
+  }
   if(androidScanPromise)return androidScanPromise;
   androidScanPromise=(async()=>{
-  try{
-    const result=await window.NOVA_ANDROID_LIBRARY.scan();
-    const files=[];
-    for(const item of result.tracks){
-      try{
-        const localUrl=window.Capacitor.convertFileSrc(item.path);
-        const response=await fetch(localUrl);
-        if(!response.ok)continue;
-        const blob=await response.blob();
-        const type=item.mimeType||blob.type||"audio/mpeg";
-        const file=new File([blob],item.name,{type,lastModified:Date.now()});Object.defineProperty(file,"novaSourceId",{value:String(item.id)});files.push(file);
-      }catch(error){/* Ignore a single unreadable item and continue scanning. */}
+    try{
+      notify("در حال بررسی کتابخانهٔ موسیقی گوشی…");
+      const result=await window.NOVA_ANDROID_LIBRARY.scan();
+      const items=result.tracks||[];
+      let batch=[];
+      let imported=0;
+      for(const item of items){
+        try{
+          const localUrl=window.Capacitor.convertFileSrc(item.path);
+          const response=await fetch(localUrl);
+          if(!response.ok)continue;
+          const blob=await response.blob();
+          const type=item.mimeType||blob.type||"audio/mpeg";
+          const file=new File([blob],item.name,{type,lastModified:Date.now()});
+          Object.defineProperty(file,"novaSourceId",{value:String(item.id)});
+          batch.push(file);
+          if(batch.length>=20){
+            const count=tracks.length;
+            await addFiles(batch,false);
+            imported+=Math.max(0,tracks.length-count);
+            batch=[];
+          }
+        }catch(error){/* Continue past an unreadable item. */}
+      }
+      if(batch.length){
+        const count=tracks.length;
+        await addFiles(batch,false);
+        imported+=Math.max(0,tracks.length-count);
+      }
+      if(items.length===0)notify("در کتابخانهٔ صوتی گوشی فایلی پیدا نشد.");
+      else notify(imported?faNumber(imported)+" آهنگ تازه وارد کتابخانه شد.":"همهٔ آهنگ‌های گوشی از قبل در کتابخانه هستند.");
+    }catch(error){
+      notify(error?.message||"دسترسی به کتابخانهٔ صوتی انجام نشد.");
+    }finally{
+      androidScanPromise=null;
     }
-    if(files.length)await addFiles(files,false);
-    else if(!tracks.length)notify("فایل صوتی‌ای در حافظهٔ قابل‌دسترسی گوشی پیدا نشد.");
-  }catch(error){
-    notify(error?.message||"دسترسی به کتابخانهٔ صوتی انجام نشد.");
-  } finally {
-    androidScanPromise=null;
-  }
   })();
   return androidScanPromise;
 }
@@ -202,14 +226,16 @@ if(localStorage.getItem("nova-theme")==="light")document.body.classList.add("lig
 if("serviceWorker"in navigator&&location.protocol!=="file:")window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
 loadLibrary().then(async()=>{
   updatePlaybackButtons();
-  await watchAndroidLibrary();
-  await importAndroidLibrary();
+  if(isAndroidRuntime()){
+    await watchAndroidLibrary();
+    await importAndroidLibrary();
+  }
   if(window.NOVA_DESKTOP?.supported){
     const library=await window.NOVA_DESKTOP.scan();
     if(library.folders?.length)await importDesktopLibrary();
   }
 });
 document.addEventListener("visibilitychange",()=>{if(document.visibilityState==="visible"){
-    importAndroidLibrary();
+    if(isAndroidRuntime())importAndroidLibrary();
     importDesktopLibrary();
   }});
