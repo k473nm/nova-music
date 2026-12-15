@@ -25,7 +25,9 @@ import java.io.InputStream;
     name = "AudioLibrary",
     permissions = {
         @Permission(alias = "audio", strings = {
-            Manifest.permission.READ_MEDIA_AUDIO,
+            Manifest.permission.READ_MEDIA_AUDIO
+        }),
+        @Permission(alias = "legacyAudio", strings = {
             Manifest.permission.READ_EXTERNAL_STORAGE
         })
     }
@@ -39,7 +41,7 @@ public class AudioLibraryPlugin extends Plugin {
                 return;
             }
         } else if (getContext().checkSelfPermission(Manifest.permission.READ_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissionForAlias("audio", call, "audioPermissionCallback");
+            requestPermissionForAlias("legacyAudio", call, "audioPermissionCallback");
             return;
         }
         scan(call);
