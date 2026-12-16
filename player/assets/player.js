@@ -117,7 +117,7 @@ function isAndroidRuntime(){
   return window.Capacitor?.getPlatform?.()==="android";
 }
 
-async function importAndroidLibrary(){
+async function legacyImportAndroidLibrary(){
   if(!isAndroidRuntime())return;
   if(!window.NOVA_ANDROID_LIBRARY?.supported()||!window.NOVA_ANDROID_LIBRARY.copy){
     notify("اتصال کتابخانهٔ اندروید کامل نیست؛ نسخهٔ جدید برنامه را نصب کن.");
