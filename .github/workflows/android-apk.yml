@@ -14,7 +14,7 @@ on:
       - ".github/workflows/android-apk.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -35,8 +35,30 @@ jobs:
         run: npm install
       - name: Prepare web assets
         run: npm run build:web
+      - name: Record the build number inside the app
+        run: echo '{"build": ${{ github.run_number }}}' > www/build.json
       - name: Add Android platform
         run: npx cap add android
+      - name: Inspect generated Gradle version fields
+        run: |
+          echo "Generated android/app/build.gradle:"
+          cat android/app/build.gradle
+          grep -nE 'versionCode|versionName' android/app/build.gradle
+          grep -Eq 'versionCode[[:space:]]+[0-9]+' android/app/build.gradle
+          grep -Eq "versionName[[:space:]]+['\"][^'\"]+['\"]" android/app/build.gradle
+      - name: Use the fixed signing key
+        run: |
+          mkdir -p ~/.android
+          base64 -d native/android/nova.keystore.b64 > ~/.android/debug.keystore
+          keytool -list -keystore ~/.android/debug.keystore -storepass android
+      - name: Set the version number
+        run: |
+          sed -i -E "s/(versionCode[[:space:]]+)[0-9]+/\1${{ github.run_number }}/" android/app/build.gradle
+          sed -i -E "s/(versionName[[:space:]]+)[\"'][^\"']+[\"']/\1\"1.${{ github.run_number }}\"/" android/app/build.gradle
+          grep -nE 'versionCode|versionName' android/app/build.gradle
+          grep -Eq "versionCode[[:space:]]+${{ github.run_number }}" android/app/build.gradle
+          grep -Eq "versionName[[:space:]]+\"1\\.${{ github.run_number }}\"" android/app/build.gradle
+
       - name: Add audio permission and native MediaStore plugin
         run: |
           mkdir -p android/app/src/main/java/com/nova/music
@@ -76,3 +98,11 @@ jobs:
           name: nova-music-android-debug
           path: android/app/build/outputs/apk/debug/app-debug.apk
           retention-days: 30
+      - name: Publish as the latest release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: latest
+          name: NOVA Music (latest)
+          body: "build ${{ github.run_number }}"
+          files: android/app/build/outputs/apk/debug/app-debug.apk
+          make_latest: true
