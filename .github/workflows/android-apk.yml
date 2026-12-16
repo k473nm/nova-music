@@ -36,7 +36,8 @@ jobs:
       - name: Prepare web assets
         run: npm run build:web
       - name: Record the build number inside the app
-        run: echo '{"build": ${{ github.run_number }}}' > www/build.json
+        run: |
+          echo '{"build": ${{ github.run_number }}}' > www/build.json
       - name: Add Android platform
         run: npx cap add android
       - name: Inspect generated Gradle version fields
