@@ -1,5 +1,6 @@
 // NOVA order fix: every list shown on screen is sorted A to Z,
 // and the playing order matches what the user sees.
+// Also shows the build number in the menu, so it is easy to tell which version is installed.
 // Loaded after nova-library.js.
 
 (() => {
@@ -39,4 +40,15 @@
 
   sortLibrary();
   render();
+
+  // Build number at the bottom of the menu
+  fetch('build.json', { cache: 'no-store' })
+    .then((response) => response.json())
+    .then(({ build }) => {
+      const label = document.createElement('small');
+      label.textContent = 'نسخهٔ ' + build + ' · مرتب‌سازی A–Z فعال';
+      label.style.cssText = 'display:block;margin:16px 12px;opacity:.55;font-size:11px';
+      document.getElementById('sidebar')?.append(label);
+    })
+    .catch(() => {});
 })();
