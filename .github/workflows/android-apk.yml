@@ -40,6 +40,10 @@ jobs:
           echo '{"build": ${{ github.run_number }}}' > www/build.json
       - name: Add Android platform
         run: npx cap add android
+      - name: Use the fixed signing key
+        run: |
+          mkdir -p ~/.android
+          cp native/android/nova.keystore ~/.android/debug.keystore
       - name: Inspect generated Gradle version fields
         run: |
           cat android/app/build.gradle
