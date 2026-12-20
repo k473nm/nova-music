@@ -28,9 +28,10 @@
   const hueOf = (text) => [...text].reduce((h, c) => (h * 31 + c.charCodeAt(0)) % 360, 7);
   const cover = (track, cls = 'ns-cover') => {
     const hue = hueOf(track.name);
-    return el('div', cls, svg('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>', 20))
-      .appendChild(document.createTextNode('')) && Object.assign(el('div', cls, svg('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>', 20)), { style: `background:linear-gradient(145deg,hsl(${hue} 55% 40%),hsl(${(hue + 45) % 360} 50% 16%))` });
-  };
+    const node = el('div', cls, svg('<path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/>', 20));
+    node.style.background = `linear-gradient(145deg,hsl(${hue} 55% 40%),hsl(${(hue + 45) % 360} 50% 16%))`;
+    return node;
+  };;
 
   function shuffled(list, random = Math.random) {
     const copy = [...list];
