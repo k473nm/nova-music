@@ -16,11 +16,18 @@ const AudioLibrary = registerPlugin('AudioLibrary');
     return AudioLibrary.copyAudio({ id: String(id) });
   }
 
+  // The cover picture of a song as a data URL ('' when the song has none)
+  async function thumbnail(id, size = 256) {
+    if (!supported()) return '';
+    const result = await AudioLibrary.thumbnail({ id: String(id), size });
+    return result.data || '';
+  }
+
   async function watch(onChange) {
     if (!supported()) return null;
     await AudioLibrary.startWatching();
     return AudioLibrary.addListener('audioLibraryChanged', onChange);
   }
 
-  window.NOVA_ANDROID_LIBRARY = { supported, scan, copy, watch };
+  window.NOVA_ANDROID_LIBRARY = { supported, scan, copy, thumbnail, watch };
 })();

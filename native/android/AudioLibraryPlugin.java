@@ -5,11 +5,16 @@ import android.content.ContentUris;
 import android.content.pm.PackageManager;
 import android.database.ContentObserver;
 import android.database.Cursor;
+import android.graphics.Bitmap;
+import android.graphics.BitmapFactory;
+import android.media.MediaMetadataRetriever;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
 import android.provider.MediaStore;
+import android.util.Base64;
+import android.util.Size;
 
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -20,9 +25,11 @@ import com.getcapacitor.annotation.CapacitorPlugin;
 import com.getcapacitor.annotation.Permission;
 import com.getcapacitor.annotation.PermissionCallback;
 
+import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -34,6 +41,9 @@ import java.util.concurrent.Executors;
     }
 )
 public class AudioLibraryPlugin extends Plugin {
+    // Songs are copied here only when played; the oldest are removed above this size
+    private static final long CACHE_LIMIT = 700L * 1024 * 1024;
+
     private ContentObserver audioObserver;
     private final ExecutorService ioExecutor = Executors.newSingleThreadExecutor();
 
@@ -98,6 +108,22 @@ public class AudioLibraryPlugin extends Plugin {
         ioExecutor.execute(() -> copyAudioFile(call, id));
     }
 
+    // Cover picture of a song: the system thumbnail first, then the picture inside the file
+    @PluginMethod
+    public void thumbnail(PluginCall call) {
+        if (!hasAudioPermission()) {
+            call.reject("اجازهٔ دسترسی به فایل‌های صوتی داده نشده است.");
+            return;
+        }
+        String id = call.getString("id");
+        if (id == null || id.trim().isEmpty()) {
+            call.reject("شناسهٔ فایل صوتی معتبر نیست.");
+            return;
+        }
+        int size = call.getInt("size", 256);
+        ioExecutor.execute(() -> loadThumbnail(call, id, size));
+    }
+
     private boolean hasAudioPermission() {
         if (Build.VERSION.SDK_INT >= 33) {
             return getContext().checkSelfPermission(Manifest.permission.READ_MEDIA_AUDIO)
@@ -119,7 +145,8 @@ public class AudioLibraryPlugin extends Plugin {
             MediaStore.Audio.Media.DURATION,
             MediaStore.Files.FileColumns.MIME_TYPE,
             MediaStore.Files.FileColumns.SIZE,
-            MediaStore.Files.FileColumns.DATE_MODIFIED
+            MediaStore.Files.FileColumns.DATE_MODIFIED,
+            MediaStore.Files.FileColumns.DATE_ADDED
         };
         String selection = MediaStore.Files.FileColumns.MEDIA_TYPE + " = ?";
         String[] args = { String.valueOf(MediaStore.Files.FileColumns.MEDIA_TYPE_AUDIO) };
@@ -138,6 +165,7 @@ public class AudioLibraryPlugin extends Plugin {
                 int mimeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.MIME_TYPE);
                 int sizeCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.SIZE);
                 int modifiedCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_MODIFIED);
+                int addedCol = cursor.getColumnIndexOrThrow(MediaStore.Files.FileColumns.DATE_ADDED);
 
                 while (cursor.moveToNext()) {
                     JSObject item = new JSObject();
@@ -150,6 +178,7 @@ public class AudioLibraryPlugin extends Plugin {
                     item.put("mimeType", cursor.getString(mimeCol));
                     item.put("size", cursor.getLong(sizeCol));
                     item.put("modified", cursor.getLong(modifiedCol));
+                    item.put("added", cursor.getLong(addedCol));
                     tracks.put(item);
                 }
             }
@@ -159,6 +188,47 @@ public class AudioLibraryPlugin extends Plugin {
         } catch (Exception error) {
             rejectOnMainThread(call, "خواندن فهرست موسیقی‌های گوشی ناموفق بود.", error);
         }
+    }
+
+    private void loadThumbnail(PluginCall call, String id, int size) {
+        JSObject result = new JSObject();
+        result.put("id", id);
+        result.put("data", "");
+        Bitmap bitmap = null;
+
+        try {
+            Uri uri = ContentUris.withAppendedId(MediaStore.Audio.Media.EXTERNAL_CONTENT_URI, Long.parseLong(id));
+
+            if (Build.VERSION.SDK_INT >= 29) {
+                try {
+                    bitmap = getContext().getContentResolver().loadThumbnail(uri, new Size(size, size), null);
+                } catch (Exception ignored) {
+                    // no system thumbnail; try the picture inside the file
+                }
+            }
+
+            if (bitmap == null) {
+                MediaMetadataRetriever retriever = new MediaMetadataRetriever();
+                try {
+                    retriever.setDataSource(getContext(), uri);
+                    byte[] picture = retriever.getEmbeddedPicture();
+                    if (picture != null) {
+                        bitmap = BitmapFactory.decodeByteArray(picture, 0, picture.length);
+                    }
+                } finally {
+                    retriever.release();
+                }
+            }
+
+            if (bitmap != null) {
+                ByteArrayOutputStream out = new ByteArrayOutputStream();
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 82, out);
+                result.put("data", "data:image/jpeg;base64," + Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP));
+            }
+        } catch (Exception ignored) {
+            // the song simply has no cover
+        }
+        resolveOnMainThread(call, result);
     }
 
     private void copyAudioFile(PluginCall call, String id) {
@@ -207,6 +277,10 @@ public class AudioLibraryPlugin extends Plugin {
                 }
             }
 
+            // Mark as just used, then keep the cache under its size limit
+            target.setLastModified(System.currentTimeMillis());
+            trimCache(target);
+
             JSObject result = new JSObject();
             result.put("id", id);
             result.put("name", safeName);
@@ -214,6 +288,24 @@ public class AudioLibraryPlugin extends Plugin {
             resolveOnMainThread(call, result);
         } catch (Exception error) {
             rejectOnMainThread(call, "کپی فایل صوتی ناموفق بود.", error);
+        }
+    }
+
+    private void trimCache(File keep) {
+        File[] files = getContext().getCacheDir().listFiles((dir, fileName) ->
+            fileName.startsWith("nova-audio-") && !fileName.endsWith(".part"));
+        if (files == null) return;
+
+        long total = 0;
+        for (File file : files) total += file.length();
+        if (total <= CACHE_LIMIT) return;
+
+        Arrays.sort(files, (a, b) -> Long.compare(a.lastModified(), b.lastModified()));
+        for (File file : files) {
+            if (total <= CACHE_LIMIT) break;
+            if (file.equals(keep)) continue;
+            total -= file.length();
+            file.delete();
         }
     }
 
