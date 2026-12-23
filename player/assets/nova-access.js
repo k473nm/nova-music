@@ -1,5 +1,5 @@
 // NOVA extras, loaded after player.js:
-//  - Android app: fast library import, plus an in-app update banner
+//  - Android app: fast library import with song details, plus an in-app update banner
 //  - web / installed web app: a first-run sheet that asks for music access
 
 (() => {
@@ -20,6 +20,12 @@
   function patchAndroid() {
     let busy = false;
 
+    const detailsOf = (item) => ({
+      added: (Number(item.added) || Number(item.modified) || 0) * 1000,
+      album: item.album && item.album !== '<unknown>' ? item.album : '',
+      size: Number(item.size) || 0
+    });
+
     // The old importer copied each file into memory and storage, which fails on big libraries.
     // This one saves only the list, so thousands of songs arrive in seconds.
     importAndroidLibrary = async function () {
@@ -29,12 +35,18 @@
       try {
         notify('در حال فهرست‌کردن موسیقی‌های گوشی…');
         const { tracks: found } = await api.scan();
-        const seen = new Set(tracks.map((t) => t.sourceId).filter(Boolean));
+        const bySource = new Map(tracks.filter((t) => t.sourceId).map((t) => [t.sourceId, t]));
         const fresh = [];
+        let changed = false;
 
         for (const item of found) {
           const sourceId = String(item.id);
-          if (seen.has(sourceId)) continue;
+          const known = bySource.get(sourceId);
+          if (known) {
+            // Songs imported before get their details now (date added, size...)
+            if (window.NOVA_META?.set(known.id, detailsOf(item))) changed = true;
+            continue;
+          }
           const file = item.name || 'audio-' + sourceId;
           const artist = item.artist && item.artist !== '<unknown>' ? item.artist : '';
           fresh.push({
@@ -44,8 +56,24 @@
             fileName: artist || file,
             blob: new Blob([]),
             duration: (Number(item.duration) || 0) / 1000,
-            url: ''
+            url: '',
+            details: detailsOf(item)
           });
+        }
+
+        // Songs deleted from the phone leave the library too
+        let removed = 0;
+        if (found.length) {
+          const alive = new Set(found.map((i) => String(i.id)));
+          const gone = tracks.filter((t) => t.sourceId && !alive.has(t.sourceId));
+          if (gone.length) {
+            const ids = new Set(gone.map((t) => t.id));
+            await storeRecord('tracks', 'readwrite', (store) => gone.forEach((t) => store.delete(t.id)));
+            for (let i = tracks.length - 1; i >= 0; i--) if (ids.has(tracks[i].id)) tracks.splice(i, 1);
+            queue = queue.filter((id) => !ids.has(id));
+            ids.forEach((id) => favorites.delete(id));
+            removed = gone.length;
+          }
         }
 
         if (fresh.length) {
@@ -55,14 +83,18 @@
               blob: t.blob, duration: t.duration, lyrics: ''
             }));
           });
+          fresh.forEach((t) => window.NOVA_META?.set(t.id, t.details));
           tracks.push(...fresh);
           fresh.forEach((t) => queue.push(t.id));
+        }
+
+        if (fresh.length || removed || changed) {
           await saveSettings();
           render();
         }
 
         if (!found.length) notify('در کتابخانهٔ صوتی گوشی فایلی پیدا نشد.');
-        else notify(fresh.length ? faNumber(fresh.length) + ' آهنگ تازه وارد کتابخانه شد.' : 'همهٔ آهنگ‌های گوشی از قبل در کتابخانه هستند.');
+        else notify(fresh.length ? faNumber(fresh.length) + ' آهنگ تازه وارد کتابخانه شد.' : 'کتابخانه به‌روز است.');
       } catch (error) {
         notify(error?.message || 'دسترسی به کتابخانهٔ صوتی انجام نشد.');
       } finally {
