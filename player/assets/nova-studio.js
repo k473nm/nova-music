@@ -244,7 +244,7 @@
   function panelEq(body) {
     chips(body, Object.keys(PRESETS), st.preset, (name) => {
       st.preset = name; st.gains = [...PRESETS[name]];
-      body.querySelectorAll('.eq-wrap input').forEach((input, i) => { input.value = st.gains[i]; input.nextSibling && (input.parentElement.nextSibling.textContent = st.gains[i] + ''); });
+      body.querySelectorAll('.eq-wrap input').forEach((input, i) => { input.value = st.gains[i]; input.parentElement.nextSibling.textContent = st.gains[i]; });
       apply(); save();
     });
 

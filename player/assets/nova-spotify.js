@@ -394,6 +394,16 @@
     });
   }
 
+  window.NOVA_API = {
+    get stats() { return stats; },
+    get playlists() { return playlists; },
+    savePlaylists: () => save('playlists', playlists),
+    refresh,
+    newPlaylist,
+    addToPlaylist,
+    playIds
+  };
+
   /* ---------- Start ---------- */
   (async () => {
     for (let i = 0; i < 40 && !db; i++) await new Promise((r) => setTimeout(r, 250));

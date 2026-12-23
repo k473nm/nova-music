@@ -322,7 +322,7 @@
       const track = list[i];
       if (!track) return;
       row._t = track;
-      const group = window.NOVA_SORT?.groupOf(track) ?? letterOf(track.name);
+      const group = window.NOVA_SORT ? window.NOVA_SORT.groupOf(track) : letterOf(track.name);
       row.dataset.group = group ?? '';
       if (selected.has(track.id)) row.classList.add('selected');
 
