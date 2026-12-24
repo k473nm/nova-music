@@ -29,5 +29,11 @@ const AudioLibrary = registerPlugin('AudioLibrary');
     return AudioLibrary.addListener('audioLibraryChanged', onChange);
   }
 
-  window.NOVA_ANDROID_LIBRARY = { supported, scan, copy, thumbnail, watch };
+  // Notification and lock-screen controls
+  const mediaPermission = () => (supported() ? AudioLibrary.mediaPermission() : Promise.resolve({ granted: false }));
+  const mediaUpdate = (state) => (supported() ? AudioLibrary.mediaUpdate(state) : Promise.resolve());
+  const mediaStop = () => (supported() ? AudioLibrary.mediaStop() : Promise.resolve());
+  const onMediaAction = (callback) => (supported() ? AudioLibrary.addListener('mediaAction', callback) : null);
+
+  window.NOVA_ANDROID_LIBRARY = { supported, scan, copy, thumbnail, watch, mediaPermission, mediaUpdate, mediaStop, onMediaAction };
 })();

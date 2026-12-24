@@ -1,23 +1,41 @@
 package com.nova.music;
 
 import android.Manifest;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.ContentUris;
+import android.content.Context;
+import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.PackageManager;
+import android.content.pm.ServiceInfo;
 import android.database.ContentObserver;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.media.MediaMetadata;
 import android.media.MediaMetadataRetriever;
+import android.media.session.MediaSession;
+import android.media.session.PlaybackState;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Handler;
+import android.os.IBinder;
 import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.util.Base64;
 import android.util.Size;
 
+import androidx.core.content.ContextCompat;
+
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
+import com.getcapacitor.PermissionState;
 import com.getcapacitor.Plugin;
 import com.getcapacitor.PluginCall;
 import com.getcapacitor.PluginMethod;
@@ -37,7 +55,8 @@ import java.util.concurrent.Executors;
     name = "AudioLibrary",
     permissions = {
         @Permission(alias = "audio", strings = { Manifest.permission.READ_MEDIA_AUDIO }),
-        @Permission(alias = "legacyAudio", strings = { Manifest.permission.READ_EXTERNAL_STORAGE })
+        @Permission(alias = "legacyAudio", strings = { Manifest.permission.READ_EXTERNAL_STORAGE }),
+        @Permission(alias = "notifications", strings = { "android.permission.POST_NOTIFICATIONS" })
     }
 )
 public class AudioLibraryPlugin extends Plugin {
@@ -123,6 +142,74 @@ public class AudioLibraryPlugin extends Plugin {
         int size = call.getInt("size", 256);
         ioExecutor.execute(() -> loadThumbnail(call, id, size));
     }
+
+    /* ---------- Notification and lock-screen controls ---------- */
+
+    // Android 13 and newer ask before showing notifications
+    @PluginMethod
+    public void mediaPermission(PluginCall call) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            JSObject result = new JSObject();
+            result.put("granted", true);
+            call.resolve(result);
+            return;
+        }
+        requestPermissionForAlias("notifications", call, "notificationsCallback");
+    }
+
+    @PermissionCallback
+    private void notificationsCallback(PluginCall call) {
+        JSObject result = new JSObject();
+        result.put("granted", getPermissionState("notifications") == PermissionState.GRANTED);
+        call.resolve(result);
+    }
+
+    @PluginMethod
+    public void mediaUpdate(PluginCall call) {
+        JSObject data = call.getData();
+        Context app = getContext().getApplicationContext();
+        NovaMedia.plugin = this;
+        NovaMedia.init(app);
+
+        NovaMedia.title = data.optString("title", "");
+        NovaMedia.artist = data.optString("artist", "");
+        NovaMedia.album = data.optString("album", "");
+        NovaMedia.playing = data.optBoolean("playing", false);
+        NovaMedia.position = data.optLong("position", 0);
+        NovaMedia.duration = data.optLong("duration", 0);
+        NovaMedia.speed = (float) data.optDouble("speed", 1.0);
+
+        // The cover is only sent when the song changes; other updates keep the last one
+        if (data.has("artwork")) {
+            NovaMedia.artwork = decodePicture(data.optString("artwork", ""));
+        }
+
+        NovaMedia.publish(app);
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void mediaStop(PluginCall call) {
+        NovaMedia.clear(getContext().getApplicationContext());
+        call.resolve();
+    }
+
+    void emitMedia(JSObject payload) {
+        notifyListeners("mediaAction", payload);
+    }
+
+    private static Bitmap decodePicture(String dataUrl) {
+        if (dataUrl == null || dataUrl.isEmpty()) return null;
+        try {
+            int comma = dataUrl.indexOf(',');
+            byte[] bytes = Base64.decode(dataUrl.substring(comma + 1), Base64.DEFAULT);
+            return BitmapFactory.decodeByteArray(bytes, 0, bytes.length);
+        } catch (Exception ignored) {
+            return null;
+        }
+    }
+
+    /* ---------- Library ---------- */
 
     private boolean hasAudioPermission() {
         if (Build.VERSION.SDK_INT >= 33) {
@@ -318,5 +405,243 @@ public class AudioLibraryPlugin extends Plugin {
             if (error == null) call.reject(message);
             else call.reject(message, error);
         });
+    }
+
+    /* ---------- Foreground service: keeps playback alive with the screen off ---------- */
+
+    public static class MediaService extends Service {
+        private PowerManager.WakeLock wakeLock;
+
+        @Override
+        public IBinder onBind(Intent intent) {
+            return null;
+        }
+
+        @Override
+        public void onCreate() {
+            super.onCreate();
+            NovaMedia.serviceRunning = true;
+        }
+
+        @Override
+        public int onStartCommand(Intent intent, int flags, int startId) {
+            if (intent != null && intent.getBooleanExtra("stop", false)) {
+                releaseWakeLock();
+                stopForeground(true);
+                stopSelf();
+                return START_NOT_STICKY;
+            }
+
+            Notification notification = NovaMedia.buildNotification(this);
+            if (NovaMedia.playing) {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    startForeground(NovaMedia.NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK);
+                } else {
+                    startForeground(NovaMedia.NOTIFICATION_ID, notification);
+                }
+                acquireWakeLock();
+            } else {
+                // Paused: the notification stays but can be swiped away
+                stopForeground(false);
+                releaseWakeLock();
+            }
+            return START_NOT_STICKY;
+        }
+
+        private void acquireWakeLock() {
+            try {
+                if (wakeLock == null) {
+                    PowerManager manager = (PowerManager) getSystemService(Context.POWER_SERVICE);
+                    wakeLock = manager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "nova:playback");
+                    wakeLock.setReferenceCounted(false);
+                }
+                if (!wakeLock.isHeld()) wakeLock.acquire(6L * 60 * 60 * 1000);
+            } catch (Exception ignored) {
+                // the permission is optional; playback still works
+            }
+        }
+
+        private void releaseWakeLock() {
+            try {
+                if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();
+            } catch (Exception ignored) {
+                // already released
+            }
+        }
+
+        @Override
+        public void onDestroy() {
+            releaseWakeLock();
+            NovaMedia.serviceRunning = false;
+            super.onDestroy();
+        }
+    }
+}
+
+/* The state of the current song, the media session and the notification */
+final class NovaMedia {
+    static final int NOTIFICATION_ID = 4107;
+    static final String CHANNEL_ID = "nova_playback";
+    static final String ACTION_PREVIOUS = "com.nova.music.action.PREVIOUS";
+    static final String ACTION_PLAY = "com.nova.music.action.PLAY";
+    static final String ACTION_PAUSE = "com.nova.music.action.PAUSE";
+    static final String ACTION_NEXT = "com.nova.music.action.NEXT";
+
+    static AudioLibraryPlugin plugin;
+    static MediaSession session;
+    static boolean serviceRunning;
+    static String title = "";
+    static String artist = "";
+    static String album = "";
+    static Bitmap artwork;
+    static boolean playing;
+    static long position;
+    static long duration;
+    static float speed = 1f;
+
+    private static boolean receiverRegistered;
+
+    private static final BroadcastReceiver RECEIVER = new BroadcastReceiver() {
+        @Override
+        public void onReceive(Context context, Intent intent) {
+            String action = intent.getAction();
+            if (ACTION_PREVIOUS.equals(action)) dispatch("previous", 0);
+            else if (ACTION_NEXT.equals(action)) dispatch("next", 0);
+            else if (ACTION_PLAY.equals(action)) dispatch("play", 0);
+            else if (ACTION_PAUSE.equals(action)) dispatch("pause", 0);
+        }
+    };
+
+    static void dispatch(String action, long seekPosition) {
+        if (plugin == null) return;
+        JSObject payload = new JSObject();
+        payload.put("action", action);
+        payload.put("position", seekPosition);
+        plugin.emitMedia(payload);
+    }
+
+    static synchronized void init(Context app) {
+        if (session == null) {
+            session = new MediaSession(app, "NOVA");
+            session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS | MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS);
+            session.setCallback(new MediaSession.Callback() {
+                @Override public void onPlay() { dispatch("play", 0); }
+                @Override public void onPause() { dispatch("pause", 0); }
+                @Override public void onSkipToNext() { dispatch("next", 0); }
+                @Override public void onSkipToPrevious() { dispatch("previous", 0); }
+                @Override public void onSeekTo(long pos) { dispatch("seek", pos); }
+                @Override public void onStop() { dispatch("stop", 0); }
+            });
+            session.setActive(true);
+        }
+        if (!receiverRegistered) {
+            IntentFilter filter = new IntentFilter();
+            filter.addAction(ACTION_PREVIOUS);
+            filter.addAction(ACTION_PLAY);
+            filter.addAction(ACTION_PAUSE);
+            filter.addAction(ACTION_NEXT);
+            if (Build.VERSION.SDK_INT >= 33) {
+                app.registerReceiver(RECEIVER, filter, Context.RECEIVER_NOT_EXPORTED);
+            } else {
+                app.registerReceiver(RECEIVER, filter);
+            }
+            receiverRegistered = true;
+        }
+    }
+
+    private static PendingIntent button(Context ctx, String action, int code) {
+        Intent intent = new Intent(action).setPackage(ctx.getPackageName());
+        return PendingIntent.getBroadcast(ctx, code, intent, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+    }
+
+    static void applyState() {
+        if (session == null) return;
+        MediaMetadata.Builder metadata = new MediaMetadata.Builder()
+            .putString(MediaMetadata.METADATA_KEY_TITLE, title)
+            .putString(MediaMetadata.METADATA_KEY_ARTIST, artist)
+            .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+            .putLong(MediaMetadata.METADATA_KEY_DURATION, duration);
+        if (artwork != null) metadata.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, artwork);
+        session.setMetadata(metadata.build());
+
+        long actions = PlaybackState.ACTION_PLAY | PlaybackState.ACTION_PAUSE | PlaybackState.ACTION_PLAY_PAUSE
+            | PlaybackState.ACTION_SKIP_TO_NEXT | PlaybackState.ACTION_SKIP_TO_PREVIOUS
+            | PlaybackState.ACTION_SEEK_TO | PlaybackState.ACTION_STOP;
+        session.setPlaybackState(new PlaybackState.Builder()
+            .setActions(actions)
+            .setState(playing ? PlaybackState.STATE_PLAYING : PlaybackState.STATE_PAUSED, position, playing ? speed : 0f)
+            .build());
+    }
+
+    static Notification buildNotification(Context ctx) {
+        NotificationManager manager = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
+        if (Build.VERSION.SDK_INT >= 26 && manager.getNotificationChannel(CHANNEL_ID) == null) {
+            NotificationChannel channel = new NotificationChannel(CHANNEL_ID, "پخش موسیقی", NotificationManager.IMPORTANCE_LOW);
+            channel.setShowBadge(false);
+            manager.createNotificationChannel(channel);
+        }
+
+        Notification.Builder builder = Build.VERSION.SDK_INT >= 26
+            ? new Notification.Builder(ctx, CHANNEL_ID)
+            : new Notification.Builder(ctx);
+
+        Intent open = ctx.getPackageManager().getLaunchIntentForPackage(ctx.getPackageName());
+        PendingIntent openIntent = PendingIntent.getActivity(ctx, 0, open, PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+
+        builder.setSmallIcon(android.R.drawable.ic_media_play)
+            .setContentTitle(title)
+            .setContentText(artist)
+            .setContentIntent(openIntent)
+            .setOngoing(playing)
+            .setShowWhen(false)
+            .setOnlyAlertOnce(true)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .setVisibility(Notification.VISIBILITY_PUBLIC);
+        if (!album.isEmpty()) builder.setSubText(album);
+        if (artwork != null) builder.setLargeIcon(artwork);
+
+        builder.addAction(android.R.drawable.ic_media_previous, "قبلی", button(ctx, ACTION_PREVIOUS, 1));
+        builder.addAction(playing ? android.R.drawable.ic_media_pause : android.R.drawable.ic_media_play,
+            playing ? "توقف" : "پخش", button(ctx, playing ? ACTION_PAUSE : ACTION_PLAY, 2));
+        builder.addAction(android.R.drawable.ic_media_next, "بعدی", button(ctx, ACTION_NEXT, 3));
+
+        builder.setStyle(new Notification.MediaStyle()
+            .setMediaSession(session.getSessionToken())
+            .setShowActionsInCompactView(0, 1, 2));
+        return builder.build();
+    }
+
+    // Updates the session and the notification; starts the service the first time a song plays
+    static void publish(Context app) {
+        applyState();
+        if (!serviceRunning && playing) {
+            try {
+                ContextCompat.startForegroundService(app, new Intent(app, AudioLibraryPlugin.MediaService.class));
+                return;
+            } catch (Exception ignored) {
+                // not allowed right now; the plain notification below still works
+            }
+        }
+        NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        manager.notify(NOTIFICATION_ID, buildNotification(app));
+        if (serviceRunning) {
+            try {
+                app.startService(new Intent(app, AudioLibraryPlugin.MediaService.class));
+            } catch (Exception ignored) {
+                // the service reads the new state the next time it starts
+            }
+        }
+    }
+
+    static void clear(Context app) {
+        playing = false;
+        if (session != null) session.setActive(false);
+        try {
+            app.startService(new Intent(app, AudioLibraryPlugin.MediaService.class).putExtra("stop", true));
+        } catch (Exception ignored) {
+            // the service is not running
+        }
+        NotificationManager manager = (NotificationManager) app.getSystemService(Context.NOTIFICATION_SERVICE);
+        manager.cancel(NOTIFICATION_ID);
     }
 }
