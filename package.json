@@ -34,6 +34,7 @@
       "package.json"
     ],
     "win": {
+      "artifactName": "NOVA-Music-Setup.${ext}",
       "target": [
         {
           "target": "nsis",
