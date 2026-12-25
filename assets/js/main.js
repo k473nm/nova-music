@@ -35,3 +35,23 @@ if ("IntersectionObserver" in window && !reducedMotion) {
 } else {
   revealItems.forEach((item) => item.classList.add("is-visible"));
 }
+
+// Windows download: use the installer from the "windows-latest" release when it exists
+const windowsButton = document.querySelector("#windows-download");
+const windowsStatus = document.querySelector("#windows-status");
+
+if (windowsButton) {
+  fetch("https://api.github.com/repos/k473nm/nova-music/releases/tags/windows-latest")
+    .then((response) => (response.ok ? response.json() : null))
+    .then((release) => {
+      const exe = release?.assets?.find((asset) => /\.exe$/i.test(asset.name));
+      if (!exe) return;
+      windowsButton.href = exe.browser_download_url;
+      windowsButton.removeAttribute("target");
+      windowsButton.removeAttribute("rel");
+      windowsButton.setAttribute("download", "");
+      const build = (/build\s+(\d+)/.exec(release.body || "") || [])[1];
+      if (windowsStatus) windowsStatus.textContent = build ? "نسخهٔ " + build + " آماده است" : "آمادهٔ دانلود";
+    })
+    .catch(() => {});
+}
