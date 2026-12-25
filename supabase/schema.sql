@@ -1,8 +1,73 @@
 -- NOVA Music backend schema
--- Run this file in Supabase SQL Editor.
--- Audio files stay on the user's device. This schema stores metadata only.
+-- Run this file in Supabase SQL Editor (once).
+-- Audio files live in the private storage bucket "nova-music".
+-- The tables store song details only. Every row belongs to one signed-in user.
 
 create extension if not exists pgcrypto;
+
+/* ---------- Song details that are shared between the phone and the computer ---------- */
+
+create table if not exists public.cloud_tracks (
+  id uuid primary key default gen_random_uuid(),
+  user_id uuid not null references auth.users(id) on delete cascade,
+  fingerprint text not null,
+  title text,
+  artist text,
+  album text,
+  duration_seconds integer check (duration_seconds is null or duration_seconds >= 0),
+  file_name text not null,
+  file_size bigint not null check (file_size >= 0),
+  mime_type text,
+  storage_path text not null,
+  lyrics text,
+  created_at timestamptz not null default now(),
+  updated_at timestamptz not null default now(),
+  unique (user_id, fingerprint)
+);
+
+create index if not exists cloud_tracks_user_created_idx on public.cloud_tracks(user_id, created_at asc);
+
+alter table public.cloud_tracks enable row level security;
+
+drop policy if exists "Users manage their own cloud tracks" on public.cloud_tracks;
+create policy "Users manage their own cloud tracks"
+on public.cloud_tracks for all to authenticated
+using ((select auth.uid()) = user_id)
+with check ((select auth.uid()) = user_id);
+
+grant select, insert, update, delete on public.cloud_tracks to authenticated;
+
+/* ---------- Audio storage: one private folder per user ---------- */
+
+insert into storage.buckets (id, name, public)
+values ('nova-music', 'nova-music', false)
+on conflict (id) do nothing;
+
+drop policy if exists "NOVA users upload their own music" on storage.objects;
+create policy "NOVA users upload their own music"
+on storage.objects for insert to authenticated
+with check (
+  bucket_id = 'nova-music'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+);
+
+drop policy if exists "NOVA users read their own music" on storage.objects;
+create policy "NOVA users read their own music"
+on storage.objects for select to authenticated
+using (
+  bucket_id = 'nova-music'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+);
+
+drop policy if exists "NOVA users remove their own music" on storage.objects;
+create policy "NOVA users remove their own music"
+on storage.objects for delete to authenticated
+using (
+  bucket_id = 'nova-music'
+  and (storage.foldername(name))[1] = (select auth.uid())::text
+);
+
+/* ---------- Older tables from the first scaffold (kept for compatibility) ---------- */
 
 create table if not exists public.library_tracks (
   id uuid primary key default gen_random_uuid(),
