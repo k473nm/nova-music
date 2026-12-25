@@ -524,7 +524,12 @@
     if (!db) return;
     const all = await storeRecord('settings', 'readonly', (s) => s.getAll());
     all.filter((r) => String(r.key).startsWith('acover:')).forEach((r) => autoCovers.set(r.key.slice(7), r.value === '-' ? '' : r.value));
-    render();
+    document.querySelectorAll('.track-row-item').forEach((row) => {
+      const box = row.querySelector('.track-cover');
+      const url = row._t && autoCovers.get(row._t.id);
+      if (box && url && !box.querySelector('img')) paintCover(box, url);
+    });
+    paintNowPlaying();
   })();
 
   render();
