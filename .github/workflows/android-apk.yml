@@ -66,6 +66,8 @@ jobs:
           cp native/android/AudioLibraryPlugin.java android/app/src/main/java/com/nova/music/AudioLibraryPlugin.java
           cp native/android/MainActivity.java android/app/src/main/java/com/nova/music/MainActivity.java
           sed -i '/<application/i\    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />\n    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />' android/app/src/main/AndroidManifest.xml
+          sed -i '/<application/i\    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />\n    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />\n    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />\n    <uses-permission android:name="android.permission.WAKE_LOCK" />' android/app/src/main/AndroidManifest.xml
+          sed -i 's#</application>#    <service android:name="com.nova.music.AudioLibraryPlugin$MediaService" android:exported="false" android:foregroundServiceType="mediaPlayback" />\n    </application>#' android/app/src/main/AndroidManifest.xml
       - name: Sync Capacitor
         run: npx cap sync android
       - name: Apply NOVA launcher and adaptive icons
