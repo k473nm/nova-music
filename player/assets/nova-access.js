@@ -1,5 +1,5 @@
 // NOVA extras, loaded after player.js:
-//  - Android app: fast library import with song details, plus an in-app update banner
+//  - Android app: quick library import with song details, plus an in-app update banner
 //  - web / installed web app: a first-run sheet that asks for music access
 
 (() => {
@@ -19,6 +19,7 @@
   /* ---------- Android: import every song, copy only when played ---------- */
   function patchAndroid() {
     let busy = false;
+    let lastScan = 0;
 
     const detailsOf = (item) => ({
       added: (Number(item.added) || Number(item.modified) || 0) * 1000,
@@ -26,15 +27,17 @@
       size: Number(item.size) || 0
     });
 
-    // The old importer copied each file into memory and storage, which fails on big libraries.
-    // This one saves only the list, so thousands of songs arrive in seconds.
     importAndroidLibrary = async function () {
       const api = window.NOVA_ANDROID_LIBRARY;
       if (busy || !api?.scan) return;
+      // The phone reports a change for almost any file; one scan in a few seconds is enough
+      if (tracks.length && Date.now() - lastScan < 8000) return;
       busy = true;
+      const firstRun = !tracks.length;
       try {
-        notify('در حال فهرست‌کردن موسیقی‌های گوشی…');
+        if (firstRun) notify('در حال فهرست‌کردن موسیقی‌های گوشی…');
         const { tracks: found } = await api.scan();
+        const alive = new Set(found.map((i) => String(i.id)));
         const bySource = new Map(tracks.filter((t) => t.sourceId).map((t) => [t.sourceId, t]));
         const fresh = [];
         let changed = false;
@@ -43,7 +46,6 @@
           const sourceId = String(item.id);
           const known = bySource.get(sourceId);
           if (known) {
-            // Songs imported before get their details now (date added, size...)
             if (window.NOVA_META?.set(known.id, detailsOf(item))) changed = true;
             continue;
           }
@@ -64,7 +66,6 @@
         // Songs deleted from the phone leave the library too
         let removed = 0;
         if (found.length) {
-          const alive = new Set(found.map((i) => String(i.id)));
           const gone = tracks.filter((t) => t.sourceId && !alive.has(t.sourceId));
           if (gone.length) {
             const ids = new Set(gone.map((t) => t.id));
@@ -74,6 +75,20 @@
             ids.forEach((id) => favorites.delete(id));
             removed = gone.length;
           }
+        }
+
+        // Old versions stored whole songs inside the app, which made it slow to open.
+        // The files are still on the phone, so they become plain list entries.
+        const playingId = tracks[currentIndex]?.id;
+        const heavy = tracks.filter((t) => t.sourceId && alive.has(t.sourceId) && t.blob?.size > 0 && t.id !== playingId);
+        if (heavy.length) {
+          await storeRecord('tracks', 'readwrite', (store) => {
+            heavy.forEach((t) => store.put({
+              id: t.id, sourceId: t.sourceId, name: t.name, fileName: t.fileName,
+              blob: new Blob([]), duration: t.duration, lyrics: t.lyrics || ''
+            }));
+          });
+          heavy.forEach((t) => { if (t.url) URL.revokeObjectURL(t.url); t.blob = new Blob([]); t.url = ''; t.ready = false; });
         }
 
         if (fresh.length) {
@@ -88,16 +103,18 @@
           fresh.forEach((t) => queue.push(t.id));
         }
 
-        if (fresh.length || removed || changed) {
+        // Draw the list again only when something really changed
+        if (fresh.length || removed || changed || heavy.length) {
           await saveSettings();
           render();
         }
 
-        if (!found.length) notify('در کتابخانهٔ صوتی گوشی فایلی پیدا نشد.');
-        else notify(fresh.length ? faNumber(fresh.length) + ' آهنگ تازه وارد کتابخانه شد.' : 'کتابخانه به‌روز است.');
+        if (fresh.length) notify(faNumber(fresh.length) + ' آهنگ تازه وارد کتابخانه شد.');
+        else if (!found.length) notify('در کتابخانهٔ صوتی گوشی فایلی پیدا نشد.');
       } catch (error) {
         notify(error?.message || 'دسترسی به کتابخانهٔ صوتی انجام نشد.');
       } finally {
+        lastScan = Date.now();
         busy = false;
       }
     };

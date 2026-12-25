@@ -1,16 +1,23 @@
 // NOVA sorting and song details.
 //  - Keeps extra details of every song (when it was added to the phone, size...)
 //  - Sorts every list by the chosen order: name, download time, length, plays...
+//  - Remembers the order and the details between launches, so the list opens in place
 //  - Shows the build number and keeps the full-screen player inside the screen
 // Loaded after nova-library.js.
 
 (() => {
   /* ---------- Song details kept next to the library ---------- */
   const meta = {};
+  // Read at once from a small copy, so the first drawing of the list is already in order
+  try { Object.assign(meta, JSON.parse(localStorage.getItem('nova-meta') || '{}')); } catch (e) { /* start empty */ }
+
   let metaTimer;
   const saveMeta = () => {
     clearTimeout(metaTimer);
-    metaTimer = setTimeout(() => storeRecord('settings', 'readwrite', (s) => s.put({ key: 'meta', value: meta })).catch(() => {}), 400);
+    metaTimer = setTimeout(() => {
+      try { localStorage.setItem('nova-meta', JSON.stringify(meta)); } catch (e) { /* storage full */ }
+      storeRecord('settings', 'readwrite', (s) => s.put({ key: 'meta', value: meta })).catch(() => {});
+    }, 400);
   };
 
   window.NOVA_META = {
@@ -70,7 +77,8 @@
     'size-desc': { label: 'حجم (بیشترین)', cmp: (a, b) => num(meta[b.id]?.size) - num(meta[a.id]?.size) || nameCmp(a, b) }
   };
 
-  let mode = 'name-asc';
+  // The chosen order is also kept where it can be read at once
+  let mode = SORTS[localStorage.getItem('nova-sort')] ? localStorage.getItem('nova-sort') : 'name-asc';
   const compare = (a, b) => SORTS[mode].cmp(a, b);
 
   window.NOVA_SORT = {
@@ -81,6 +89,7 @@
     set(next) {
       if (!SORTS[next] || next === mode) return;
       mode = next;
+      try { localStorage.setItem('nova-sort', mode); } catch (e) { /* storage full */ }
       storeRecord('settings', 'readwrite', (s) => s.put({ key: 'sort', value: mode })).catch(() => {});
       render();
     }
@@ -140,16 +149,19 @@
   `;
   document.head.append(fit);
 
-  /* ---------- Start: load saved details and the chosen order ---------- */
+  /* ---------- Start: bring the saved copy up to date without redrawing the list ---------- */
   (async () => {
     for (let i = 0; i < 40 && !db; i++) await new Promise((r) => setTimeout(r, 250));
     if (!db) return;
     const all = await storeRecord('settings', 'readonly', (s) => s.getAll());
     const saved = all.find((r) => r.key === 'meta')?.value;
-    if (saved) Object.assign(meta, saved);
+    const before = JSON.stringify(meta);
+    if (saved) Object.keys(saved).forEach((id) => { if (!meta[id]) meta[id] = saved[id]; });
     const savedSort = all.find((r) => r.key === 'sort')?.value;
-    if (SORTS[savedSort]) mode = savedSort;
-    render();
+    const sortChanged = SORTS[savedSort] && savedSort !== mode;
+    if (sortChanged) mode = savedSort;
+    // Redraw only when what was loaded differs from what was already used
+    if (sortChanged || JSON.stringify(meta) !== before) render();
   })();
 
   fetch('build.json', { cache: 'no-store' })
