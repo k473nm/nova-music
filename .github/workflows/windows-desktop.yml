@@ -12,7 +12,7 @@ on:
       - ".github/workflows/windows-desktop.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build:
@@ -31,8 +31,15 @@ jobs:
           node --check desktop/main.cjs
           node --check desktop/preload.cjs
           node --check player/assets/player.js
+          node --check player/assets/nova-access.js
+          node --check player/assets/nova-sync.js
+          node --check player/assets/nova-account.js
+      - name: Build web player and record the build number
+        run: |
+          npm run build:web
+          echo '{"build": ${{ github.run_number }}}' > www/build.json
       - name: Build Windows installer
-        run: npm run build:windows
+        run: npx electron-builder --win nsis --publish never
       - name: Upload Windows installer
         uses: actions/upload-artifact@v4
         with:
@@ -40,3 +47,11 @@ jobs:
           path: release/*.exe
           if-no-files-found: error
           retention-days: 30
+      - name: Publish the Windows installer as a release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: windows-latest
+          name: NOVA Music for Windows (latest)
+          body: "build ${{ github.run_number }}"
+          files: release/*.exe
+          make_latest: false
