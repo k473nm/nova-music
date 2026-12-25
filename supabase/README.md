@@ -1,31 +1,34 @@
 # NOVA Supabase backend setup
 
-NOVA's static player remains hosted on GitHub Pages. Supabase provides authentication and cloud sync for library metadata, playlists, favorites, and settings.
+NOVA's player (Android, Windows and web) uses Supabase for the account, for private audio storage and for the list of cloud songs.
 
-## Important data boundary
+## What is stored
 
-- Audio files selected from the device stay local in IndexedDB.
-- The backend stores track metadata only; it does not upload audio.
-- The browser uses only the Supabase **publishable** key.
-- Never put a Supabase secret/service-role key in this repository or browser code.
+- `cloud_tracks` table: song details only (name, size, title, duration, lyrics, storage path).
+- `nova-music` storage bucket (private): the audio files. Each user has a folder named after their user id.
+- Row Level Security is on for the table and the bucket: a signed-in user can only read and write their own rows and files.
+- The browser and the apps use only the Supabase **publishable** key. Never put a secret/service-role key in this repository.
 
-## Setup
+## Setup (one time)
 
-1. Create a Supabase project.
-2. Open the project's SQL Editor and run `schema.sql`.
-3. In Project Settings / API Keys, copy the Project URL and the **publishable** key.
-4. Copy `player/assets/supabase-config.example.js` to `player/assets/supabase-config.js`, then fill in the URL and publishable key.
-5. Keep the new config file out of Git if you prefer not to publish your project URL/key. The publishable key is designed for browser use, but it is safe only with the included Row Level Security policies applied.
+1. Create a free project at supabase.com.
+2. Open **SQL Editor**, paste `schema.sql` and run it. This creates the `cloud_tracks` table, the private `nova-music` bucket and all access rules.
+3. Open **Project Settings → API Keys** and copy the **Project URL** and the **publishable** key (also called anon key).
+4. Put both values in `player/assets/supabase-config.js`:
 
-## Tables
+   ```js
+   window.NOVA_SUPABASE_CONFIG = {
+     url: "https://YOUR-PROJECT.supabase.co",
+     publishableKey: "sb_publishable_..."
+   };
+   ```
 
-- `library_tracks`: cloud metadata for a user's tracks (not audio bytes)
-- `playlists` and `playlist_tracks`: playlists and their order
-- `favorites`: favorite track references
-- `user_settings`: per-user preferences and playback metadata
+5. Sign-up sends one confirmation email. Either click the link in that email, or turn off email confirmation in **Authentication → Providers → Email** for quick testing.
 
-Every table has Row Level Security enabled and policies scope access to the signed-in user.
+## How sync works
 
-## Current state
-
-This is the backend schema and client bootstrap scaffold. Cloud sign-in and sync are not active until a real Supabase project is created, the schema is applied, and the project config is supplied.
+- A song is recognised by its file name + size.
+- **Device → account**: new songs on the device are uploaded to the bucket and added to `cloud_tracks`.
+- **Account → device**: songs in the account that are not on the device are downloaded. On Windows they go to `Music/NOVA Sync`; on Android they are saved inside the app library.
+- **Full sync**: both directions in one run.
+- `player/assets/nova-sync.js` is the sync engine; `player/assets/nova-account.js` is the shared login / sign-up screen.
