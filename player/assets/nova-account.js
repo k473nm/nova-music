@@ -27,7 +27,7 @@
     .na-kicker { display: block; margin-top: 8px; font: 700 10px var(--latin); letter-spacing: 2.5px; color: var(--gold); }
     .na-hero h2 { margin: 4px 0 2px; font-size: 1.3rem; }
     .na-hero p { margin: 0; font-size: 12px; opacity: .75; line-height: 1.9; }
-    .na-x { position: absolute; top: 12px; left: 12px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .08); color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
+    .na-x { position: absolute; z-index: 2; top: 12px; left: 12px; width: 38px; height: 38px; border: 0; border-radius: 50%; background: rgba(255, 255, 255, .08); color: inherit; font-size: 20px; line-height: 1; cursor: pointer; }
     .na-body { padding: 16px 22px 0; }
     .na-tabs { display: flex; gap: 6px; padding: 5px; margin-bottom: 14px; border-radius: 999px; background: rgba(255, 255, 255, .06); }
     .na-tabs button { flex: 1; min-height: 42px; border: 0; border-radius: 999px; background: transparent; color: inherit; opacity: .7; font: inherit; font-weight: 600; font-size: 13px; cursor: pointer; transition: .25s; }
