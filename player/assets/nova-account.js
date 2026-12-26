@@ -1,9 +1,9 @@
 // NOVA account: one login / sign-up screen for Android and Windows, plus the cloud sync panel.
 // Sign in with the same email on the phone and on the computer to keep the same library.
-// Loaded last, after nova-sync.js.
+// Uses the Vercel sync API through window.NOVA_API (backend-client.js). Loaded last, after nova-sync.js.
 
 (() => {
-  const client = () => (window.NOVA_BACKEND?.ready ? window.NOVA_BACKEND.client : null);
+  const client = () => (window.NOVA_API?.ready ? window.NOVA_API : null);
   const USER_ICON = (size = 20) => `<svg viewBox="0 0 24 24" width="${size}" height="${size}" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8z"/><path d="M4.5 20a7.5 7.5 0 0 1 15 0"/></svg>`;
 
   let session = null;
@@ -85,19 +85,23 @@
   const esc = (value) => String(value ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
   function friendly(error, forSync = false) {
-    const message = String(error?.message || error || '');
-    if (/invalid login credentials/i.test(message)) return 'ایمیل یا رمز عبور درست نیست.';
-    if (/email not confirmed/i.test(message)) return 'ایمیلت هنوز تأیید نشده. روی لینک ایمیل بزن و بعد وارد شو.';
-    if (/already registered|already exists/i.test(message)) return 'این ایمیل قبلاً ثبت شده؛ از تب «ورود» وارد شو.';
-    if (/password/i.test(message) && /(6|least|short)/i.test(message)) return 'رمز عبور باید حداقل ۶ حرف باشد.';
-    if (/rate limit|too many/i.test(message)) return 'تعداد تلاش‌ها زیاد بود؛ کمی بعد دوباره امتحان کن.';
-    if (/failed to fetch|network|load failed|fetch/i.test(message)) return 'اینترنت وصل نیست یا سرور پاسخ نمی‌دهد.';
+    const code = String(error?.code || error?.message || error || '').toLowerCase();
+    if (code === 'invalid-credentials') return 'ایمیل یا رمز عبور درست نیست.';
+    if (code === 'email-taken') return 'این ایمیل قبلاً ثبت شده؛ از تب «ورود» وارد شو.';
+    if (code === 'email-invalid') return 'ایمیل را درست وارد کن. مثال: name@example.com';
+    if (code === 'password-short') return 'رمز عبور باید حداقل ۶ حرف باشد.';
+    if (code === 'password-long') return 'رمز عبور خیلی طولانی است.';
+    if (code === 'server-not-configured') return 'سرور همگام‌سازی هنوز کامل تنظیم نشده است.';
+    if (code === 'not-configured') return 'سرویس حساب هنوز فعال نشده است.';
+    if (code === 'network' || code === 'timeout' || /failed to fetch|load failed/.test(code)) return 'اینترنت وصل نیست یا سرور پاسخ نمی‌دهد.';
     if (forSync) {
-      if (/bucket|not found|does not exist/i.test(message)) return 'فضای ذخیره‌سازی ابری هنوز درست تنظیم نشده است.';
-      if (/row-level security|policy|permission|unauthorized|jwt/i.test(message)) return 'دسترسی حسابت کامل نیست؛ خارج شو و دوباره وارد شو.';
-      if (/file-unavailable/i.test(message)) return 'یکی از فایل‌های موسیقی روی دستگاه پیدا نشد.';
-      if (/save-failed/i.test(message)) return 'ذخیرهٔ فایل روی کامپیوتر انجام نشد.';
-      if (/download-unavailable/i.test(message)) return 'دریافت فایل از حساب انجام نشد؛ دوباره تلاش کن.';
+      if (code === 'unauthorized' || code === 'forbidden' || code === 'auth') return 'دسترسی حسابت کامل نیست؛ خارج شو و دوباره وارد شو.';
+      if (code === 'file-unavailable') return 'یکی از فایل‌های موسیقی روی دستگاه پیدا نشد.';
+      if (code === 'save-failed') return 'ذخیرهٔ فایل روی کامپیوتر انجام نشد.';
+      if (code === 'download-unavailable' || code === 'not-found') return 'دریافت فایل از حساب انجام نشد؛ دوباره تلاش کن.';
+      if (code === 'file-size') return 'حجم این آهنگ بیشتر از حد مجاز است.';
+      if (code === 'file-type') return 'این نوع فایل پشتیبانی نمی‌شود.';
+      if (code === 'upload-failed' || code === 'upload-missing') return 'بارگذاری آهنگ انجام نشد؛ دوباره تلاش کن.';
       return 'یک آهنگ همگام نشد؛ دوباره تلاش کن.';
     }
     return 'مشکلی پیش آمد؛ دوباره تلاش کن.';
@@ -217,24 +221,15 @@
       try {
         const c = client();
         if (tab === 'signup') {
-          const redirect = /^https?:$/.test(location.protocol) ? location.origin + location.pathname : 'https://k473nm.github.io/nova-music/player/';
-          const { data, error } = await c.auth.signUp({ email, password, options: { emailRedirectTo: redirect } });
-          if (error) throw error;
-          if (!data.session) {
-            tab = 'login';
-            notice = { type: 'ok', text: 'حساب ساخته شد. ایمیل تأیید برایت فرستادیم؛ روی لینک آن بزن و بعد وارد شو.' };
-            renderModal();
-            return;
-          }
-          session = data.session;
+          await c.signUp(email, password);
+          session = { user: c.user() };
           renderModal();
           updateButton();
           notify('حسابت ساخته شد.');
           return;
         }
-        const { data, error } = await c.auth.signInWithPassword({ email, password });
-        if (error) throw error;
-        session = data.session;
+        await c.signIn(email, password);
+        session = { user: c.user() };
         renderModal();
         updateButton();
       } catch (error) {
@@ -281,7 +276,7 @@
     foot.textContent = 'همگام‌سازی فقط فایل‌های موسیقی و متن ترانه را جابه‌جا می‌کند.';
 
     body.querySelector('.na-signout').addEventListener('click', async () => {
-      try { await client().auth.signOut(); } catch (error) { /* already signed out */ }
+      try { client()?.signOut(); } catch (error) { /* already signed out */ }
       session = null;
       notice = null;
       tab = 'login';
@@ -375,18 +370,18 @@
   (async () => {
     const c = client();
     if (!c) return;
+    c.onChange((user) => {
+      session = user ? { user } : null;
+      updateButton();
+      if (overlay) renderModal();
+    });
     try {
-      const { data } = await c.auth.getSession();
-      session = data?.session || null;
+      const user = await c.restore();
+      session = user ? { user } : null;
     } catch (error) {
       session = null;
     }
     updateButton();
-    c.auth.onAuthStateChange((_event, next) => {
-      session = next || null;
-      updateButton();
-      if (overlay) renderModal();
-    });
   })();
 
   window.NOVA_ACCOUNT = {
