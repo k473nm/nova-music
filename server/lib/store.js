@@ -112,6 +112,7 @@ export function requireUser(req) {
 }
 
 /* ---------- Blob JSON documents ---------- */
+
 export function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase();
 }
@@ -122,7 +123,8 @@ const indexPath = (uid) => 'users/index/' + uid + '.json';
 
 async function readJson(pathname) {
   try {
-    const result = await get(pathname, { access: ACCESS });
+    // useCache: false -> always read the latest copy (the CDN copy can be stale right after a write)
+    const result = await get(pathname, { access: ACCESS, useCache: false });
     if (!result || result.statusCode !== 200 || !result.stream) return null;
     const text = await new Response(result.stream).text();
     return JSON.parse(text);
@@ -136,12 +138,12 @@ async function writeJson(pathname, value, overwrite = true) {
     access: ACCESS,
     addRandomSuffix: false,
     allowOverwrite: overwrite,
-    contentType: 'application/json',
-    cacheControlMaxAge: 60
+    contentType: 'application/json'
   });
 }
 
 /* ---------- Accounts ---------- */
+
 export async function createUser(email, password) {
   const clean = normalizeEmail(email);
   const path = userPath(clean);
@@ -166,6 +168,7 @@ export async function findUser(email) {
 }
 
 /* ---------- Song list (one JSON file per user) ---------- */
+
 export async function getTracks(uid) {
   const list = await readJson(indexPath(uid));
   return Array.isArray(list) ? list : [];
@@ -176,6 +179,7 @@ export async function saveTracks(uid, list) {
 }
 
 /* ---------- Audio files ---------- */
+
 export function audioPath(uid, ext) {
   return 'audio/' + uid + '/' + crypto.randomUUID() + ext;
 }
