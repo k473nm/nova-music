@@ -154,7 +154,8 @@
     return () => listeners.delete(fn);
   }
 
-  window.NOVA_API = {
+  // window.NOVA_API belongs to the player (nova-spotify.js); keep the backend client under its own name.
+  window.NOVA_BACKEND_API = {
     ready,
     base,
     signUp,

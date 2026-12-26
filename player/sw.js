@@ -1,4 +1,4 @@
-const CACHE = 'nova-player-v22';
+const CACHE = 'nova-player-v23';
 const ASSETS = [
   './',
   './index.html',
