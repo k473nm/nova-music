@@ -1,4 +1,4 @@
-const CACHE = 'nova-player-v21';
+const CACHE = 'nova-player-v22';
 const ASSETS = [
   './',
   './index.html',
@@ -15,8 +15,8 @@ const ASSETS = [
   './assets/nova-account.js',
   './assets/player.js',
   './assets/android-library.js',
-  './assets/supabase-config.js',
-  './assets/supabase-client.js',
+  './assets/backend-config.js',
+  './assets/backend-client.js',
   './assets/nova-icon.svg',
   './manifest.webmanifest'
 ];

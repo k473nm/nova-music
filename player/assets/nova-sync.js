@@ -1,14 +1,12 @@
 // NOVA cloud sync engine: moves songs between this device and the signed-in account.
-// Uses the Supabase client from supabase-client.js. Audio lives in the private
-// "nova-music" storage bucket; song details live in the cloud_tracks table.
+// Talks to the Vercel sync API through window.NOVA_API (backend-client.js).
 // A song is recognised on every device by its file name + size (fingerprint).
 
 (() => {
-  const BUCKET = 'nova-music';
   const isDesktop = Boolean(window.NOVA_DESKTOP?.supported);
   const isAndroid = window.Capacitor?.getPlatform?.() === 'android';
 
-  const backend = () => (window.NOVA_BACKEND?.ready ? window.NOVA_BACKEND.client : null);
+  const api = () => (window.NOVA_API?.ready ? window.NOVA_API : null);
   const baseName = (value) => String(value || '').split(/[\\/]/).pop();
 
   const metaOf = (track) => window.NOVA_META?.data?.[track?.id] || {};
@@ -38,38 +36,24 @@
     throw new Error('file-unavailable');
   }
 
-  async function uploadOne(client, user, track) {
+  async function uploadOne(client, track) {
     const blob = await blobOf(track);
     const name = nameOf(track);
     const fp = name.trim().toLowerCase() + '|' + blob.size;
-    const ext = (/\.[a-z0-9]{2,5}$/i.exec(name) || ['.mp3'])[0].toLowerCase();
-    const unique = crypto.randomUUID ? crypto.randomUUID() : Date.now() + '-' + Math.random().toString(36).slice(2);
-    const path = user.id + '/' + unique + ext;
     const type = blob.type || track.blob?.type || 'audio/mpeg';
 
-    const uploaded = await client.storage.from(BUCKET).upload(path, blob, { contentType: type, upsert: false });
-    if (uploaded.error) throw uploaded.error;
-
-    const row = {
-      user_id: user.id,
+    // 1) ask the server for an upload link  2) upload the bytes  3) save the song details
+    const pathname = await client.uploadAudio(blob, { fileName: name, contentType: type });
+    return await client.registerTrack({
       fingerprint: fp,
       title: track.name || name,
       artist: String(track.fileName || '').match(/\.[a-z0-9]{2,5}$/i) ? '' : (track.fileName || ''),
       album: metaOf(track).album || '',
-      duration_seconds: Math.round(Number(track.duration) || 0),
-      file_name: name,
-      file_size: blob.size,
-      mime_type: type,
-      storage_path: path,
-      lyrics: track.lyrics || '',
-      updated_at: new Date().toISOString()
-    };
-    const saved = await client.from('cloud_tracks').upsert(row, { onConflict: 'user_id,fingerprint' });
-    if (saved.error) {
-      await client.storage.from(BUCKET).remove([path]).catch(() => {});
-      throw saved.error;
-    }
-    return row;
+      durationSeconds: Math.round(Number(track.duration) || 0),
+      fileName: name,
+      mimeType: type,
+      lyrics: track.lyrics || ''
+    }, pathname);
   }
 
   // A downloaded song becomes a normal library song on this device
@@ -97,11 +81,7 @@
   }
 
   async function downloadOne(client, row) {
-    const signed = await client.storage.from(BUCKET).createSignedUrl(row.storage_path, 180);
-    if (signed.error) throw signed.error;
-    const response = await fetch(signed.data.signedUrl);
-    if (!response.ok) throw new Error('download-unavailable');
-    const blob = await response.blob();
+    const blob = await client.downloadAudio(row.pathname);
 
     if (isDesktop) {
       const buffer = await blob.arrayBuffer();
@@ -113,11 +93,9 @@
   }
 
   async function countCloud() {
-    const client = backend();
+    const client = api();
     if (!client) return null;
-    const result = await client.from('cloud_tracks').select('id', { count: 'exact', head: true });
-    if (result.error) throw result.error;
-    return Number(result.count) || 0;
+    return await client.countTracks();
   }
 
   /**
@@ -126,17 +104,12 @@
    *       'both' (each side receives what the other side does not have)
    */
   async function sync(mode, onProgress) {
-    const client = backend();
+    const client = api();
     if (!client) throw new Error('backend');
-    const sessionResult = await client.auth.getSession();
-    const session = sessionResult?.data?.session;
-    if (!session?.user) throw new Error('auth');
-    const user = session.user;
+    if (!client.user()) throw new Error('auth');
 
     onProgress?.({ phase: 'list', text: 'در حال خواندن فهرست حساب…', done: 0, total: 0 });
-    const cloudResult = await client.from('cloud_tracks').select('*').order('created_at', { ascending: true });
-    if (cloudResult.error) throw cloudResult.error;
-    const cloud = cloudResult.data || [];
+    const cloud = await client.listTracks();
 
     const cloudByFp = new Map();
     cloud.forEach((row) => { if (row.fingerprint && !cloudByFp.has(row.fingerprint)) cloudByFp.set(row.fingerprint, row); });
@@ -146,7 +119,7 @@
     local.forEach((item) => { if (!localByFp.has(item.fp)) localByFp.set(item.fp, item); });
 
     const uploads = mode === 'down' ? [] : local.filter((item) => !cloudByFp.has(item.fp));
-    const downloads = mode === 'up' ? [] : cloud.filter((row) => row.storage_path && row.fingerprint && !localByFp.has(row.fingerprint));
+    const downloads = mode === 'up' ? [] : cloud.filter((row) => row.pathname && row.fingerprint && !localByFp.has(row.fingerprint));
     const total = uploads.length + downloads.length;
     const result = { uploaded: 0, downloaded: 0, skipped: 0, failed: 0, total, errors: [] };
     let done = 0;
@@ -159,7 +132,7 @@
     for (const item of uploads) {
       onProgress?.({ phase: 'upload', text: 'بارگذاری «' + item.track.name + '»…', done, total });
       try {
-        await uploadOne(client, user, item.track);
+        await uploadOne(client, item.track);
         result.uploaded++;
       } catch (error) {
         result.failed++;
