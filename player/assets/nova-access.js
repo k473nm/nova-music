@@ -355,6 +355,11 @@
     const ASKED = 'nova-access-asked';
     const empty = !document.getElementById('empty-state')?.hidden;
     if (!empty || localStorage.getItem(ASKED) || sessionStorage.getItem(ASKED)) return;
+    // The account window is open: wait and ask again after it closes
+    if (document.querySelector('.na-overlay')) {
+      setTimeout(maybeAskForAccess, 1500);
+      return;
+    }
 
     const phone = /Android/i.test(navigator.userAgent);
     const folders = 'showDirectoryPicker' in window && !phone;
