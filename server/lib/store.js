@@ -53,7 +53,8 @@ export function readBody(req) {
 export function sendError(res, error) {
   if (error instanceof HttpError) return res.status(error.status).json({ error: error.code });
   console.error('[nova-api]', error);
-  return res.status(500).json({ error: 'server-error' });
+  const detail = String(error?.message || error || '').slice(0, 300);
+  return res.status(500).json({ error: 'server-error', detail });
 }
 
 /* ---------- Passwords ---------- */
@@ -111,7 +112,6 @@ export function requireUser(req) {
 }
 
 /* ---------- Blob JSON documents ---------- */
-
 export function normalizeEmail(value) {
   return String(value || '').trim().toLowerCase();
 }
@@ -142,7 +142,6 @@ async function writeJson(pathname, value, overwrite = true) {
 }
 
 /* ---------- Accounts ---------- */
-
 export async function createUser(email, password) {
   const clean = normalizeEmail(email);
   const path = userPath(clean);
@@ -153,8 +152,11 @@ export async function createUser(email, password) {
   try {
     await writeJson(path, user, false);
   } catch (error) {
-    // Two sign-ups for the same email at the same moment: the store rejects the second write
-    throw new HttpError(409, 'email-taken');
+    // Two sign-ups for the same email at the same moment: the store rejects the second write.
+    // Any other failure (for example, missing Blob credentials) must stay a real server error.
+    const text = String(error?.message || '') + ' ' + String(error?.code || '');
+    if (/already exists|conflict|overwrite|file exists/i.test(text)) throw new HttpError(409, 'email-taken');
+    throw error;
   }
   return { id: user.id, email: user.email };
 }
@@ -164,7 +166,6 @@ export async function findUser(email) {
 }
 
 /* ---------- Song list (one JSON file per user) ---------- */
-
 export async function getTracks(uid) {
   const list = await readJson(indexPath(uid));
   return Array.isArray(list) ? list : [];
@@ -175,7 +176,6 @@ export async function saveTracks(uid, list) {
 }
 
 /* ---------- Audio files ---------- */
-
 export function audioPath(uid, ext) {
   return 'audio/' + uid + '/' + crypto.randomUUID() + ext;
 }

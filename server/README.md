@@ -22,7 +22,7 @@ Passwords are stored as scrypt hashes. Session tokens are signed with `NOVA_AUTH
 4. Open the project → **Settings** → **Environment Variables** → add:
    - `NOVA_AUTH_SECRET` = a long random string (for example, the output of `openssl rand -hex 32`).
 5. **Deploy** (or **Redeploy** after adding the variables).
-6. Open `https://<your-project>.vercel.app/api/health`. It must show `{"ok":true,"service":"nova-sync","version":1}`.
+6. Open `https://<your-project>.vercel.app/api/health`. It must show `{"ok":true,"service":"nova-sync","version":1,"auth":true,"blob":true}`. If `auth` is `false`, `NOVA_AUTH_SECRET` is missing. If `blob` is `false`, the Blob store is not connected to the project. Redeploy after you fix either one.
 7. Put the project URL (without `/api`) into `player/assets/backend-config.js`:
 
    ```js
