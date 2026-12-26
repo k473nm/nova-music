@@ -1,12 +1,12 @@
 // NOVA cloud sync engine: moves songs between this device and the signed-in account.
-// Talks to the Vercel sync API through window.NOVA_API (backend-client.js).
+// Talks to the Vercel sync API through window.NOVA_BACKEND_API (backend-client.js).
 // A song is recognised on every device by its file name + size (fingerprint).
 
 (() => {
   const isDesktop = Boolean(window.NOVA_DESKTOP?.supported);
   const isAndroid = window.Capacitor?.getPlatform?.() === 'android';
 
-  const api = () => (window.NOVA_API?.ready ? window.NOVA_API : null);
+  const api = () => (window.NOVA_BACKEND_API?.ready ? window.NOVA_BACKEND_API : null);
   const baseName = (value) => String(value || '').split(/[\\/]/).pop();
 
   const metaOf = (track) => window.NOVA_META?.data?.[track?.id] || {};
