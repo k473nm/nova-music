@@ -141,6 +141,8 @@
   /* ---------- Modal ---------- */
   function openModal() {
     if (overlay) return;
+    // Only one window at a time: close the first-run music access sheet if it is open
+    document.querySelectorAll('.nova-access:not(.na-overlay)').forEach((sheet) => sheet.remove());
     overlay = document.createElement('div');
     overlay.className = 'nova-access na-overlay';
     overlay.innerHTML = `
