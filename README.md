@@ -8,11 +8,13 @@ A responsive Persian landing page for NOVA Music, using a deep-wine, burgundy an
 - `assets/css/style.css`, `assets/js/main.js` — site styles and small UI interactions
 - `player/` — the player web app used by all three platforms
   - `player/assets/nova-access.js` — native library bridge for Android and Windows
-  - `player/assets/nova-sync.js` — cloud sync engine (Supabase storage + table)
+  - `player/assets/backend-config.js` — the sync server address (your Vercel URL)
+  - `player/assets/backend-client.js` — client for the Vercel sync API (token, upload, download)
+  - `player/assets/nova-sync.js` — cloud sync engine (three modes: up, down, both)
   - `player/assets/nova-account.js` — shared login / sign-up screen and sync panel
 - `desktop/` — Electron main process and preload (file scan, covers, live folder watch, synced files)
 - `native/android/` — Android MediaStore plugin
-- `supabase/` — SQL schema and setup notes for accounts and cloud sync
+- `server/` — Vercel sync API (functions + private Vercel Blob storage)
 - `.github/workflows/` — Android APK and Windows installer builds
 
 ## Local preview
@@ -29,9 +31,15 @@ This repository is intended for GitHub Pages. In repository settings, enable Pag
 - Windows: the `Build NOVA Windows Desktop` workflow publishes `NOVA-Music-Setup.exe` to the `windows-latest` release. The website download card picks this file up automatically.
 - The player checks both releases when it opens and shows an update banner when a newer build exists.
 
-## Accounts and sync
+## Accounts and sync (Vercel)
 
-Fill `player/assets/supabase-config.js` with a Supabase project URL and publishable key, then run `supabase/schema.sql` once. See `supabase/README.md`.
+The sync server is in `server/` and runs on Vercel Functions with a private Vercel Blob store. See `server/README.md` for the full setup. In short:
+
+1. Import this repository in Vercel and set **Root Directory** to `server`.
+2. In the Vercel project, connect a **private** Blob store under **Storage**.
+3. Add the environment variable `NOVA_AUTH_SECRET` (a long random string).
+4. Deploy, then put the project URL into `player/assets/backend-config.js` (`url: "https://...vercel.app"`).
+5. Open the API health link (`/api/health`) to confirm it answers.
 
 ## License
 

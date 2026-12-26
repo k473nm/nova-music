@@ -1,0 +1,13 @@
+{
+  "name": "nova-music-server",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Vercel sync API for NOVA Music accounts (Vercel Functions + Vercel Blob)",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@vercel/blob": "^3.0.1"
+  }
+}
